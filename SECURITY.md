@@ -3,8 +3,8 @@
 ## 报告漏洞
 
 请**不要**通过公开 issue 报告安全问题。
-用 GitHub 的 [私密漏洞报告](../../security/advisories/new) 功能，或直接联系维护者。
 
+在 GitHub 仓库页面点击 **Security** 标签 → **Report a vulnerability** 提交私密报告。
 我们会在 7 天内回复。
 
 ## 信任边界（重要）

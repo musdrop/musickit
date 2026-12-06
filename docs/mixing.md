@@ -1,73 +1,67 @@
-# Mixing: how `gainDb` actually behaves
+# 混音：`gainDb` 的实际行为
 
-This document records behaviour that was **measured**, not assumed. It exists
-because an agent tuning a mix from the source alone will otherwise get it wrong
-in a specific, repeatable way.
+本文记录的是**实测结果**，不是推测。写它是因为 agent 光看源码调混音，
+会踩到一个很具体、可复现的坑。
 
-## The rule
+## 计算规则
 
 ```
-event gain = dbToGain(track.gainDb ?? 0) × (pattern .gain() ?? 1)
+事件增益 = dbToGain(track.gainDb ?? 0) × (pattern .gain() ?? 1)
 ```
 
-Both factors multiply. Consequences:
+两个因子相乘。由此得出：
 
-1. **A track's `gainDb` applies even if the pattern never calls `.gain()`.**
-   (This was a real bug during development: `gainDb` was silently ignored
-   unless the pattern happened to set a gain. It is fixed and covered by a
-   regression test.)
-2. **A pattern `.gain()` on top of `gainDb` compounds.** Setting
-   `gainDb: -6` *and* `.gain(0.5)` yields quarter amplitude, i.e. −12 dB,
-   not −6 dB.
+1. **pattern 没有调用 `.gain()` 时，`gainDb` 依然生效。**
+   （这在开发中是一个真实 bug：`gainDb` 曾被静默忽略，除非 pattern 恰好
+   设了 gain。已修复，并有回归测试。）
+2. **pattern 的 `.gain()` 会叠加在 `gainDb` 之上。**
+   同时写 `gainDb: -6` 和 `.gain(0.5)`，结果是四分之一振幅，即 −12 dB，
+   不是 −6 dB。
 
-## Polyphony costs about 9.5 dB per tripled voice
+## 多声部大约 +9.5 dB
 
-A three-note chord is not three times louder *per note* — the peak roughly
-triples, which is **+9.5 dB** versus a single voice at the same gain.
+三音和弦不是「每个音大三倍」，而是峰值约三倍，相对单声部同增益是 **+9.5 dB**。
 
-Measured in `examples/multitrack-song`: the piano track (a triad) needed
-`gainDb: -10` to sit at a −10 dBFS peak, while the kick (one voice) needed only
-`gainDb: -3` for a comparable peak.
+在 `examples/multitrack-song` 里实测：钢琴轨（三音和弦）需要 `gainDb: -10`
+才能把峰值压到 −10 dBFS 左右；而底鼓（单声部）只要 `gainDb: -3` 就有相近的
+峰值。
 
-When an agent adds a chord to a track that previously played single notes,
-expect the peak to jump ~9.5 dB and compensate.
+**给原本弹单音的轨道加上和弦时，预期峰值会跳约 9.5 dB，记得补偿。**
 
-## Do not tune by ear in code — measure
+## 不要靠耳朵猜——测量
 
-Guessing gains produced a mix at **0 dBFS with 679 clipping samples**. The
-reliable loop is:
+靠猜调的第一次混音结果是 **0 dBFS、679 个削波样本**。可靠的做法是：
 
 ```bash
-musickit render my-song --stems      # one WAV per track
+musickit render my-song --stems      # 每条轨一个 WAV
 musickit analyze out/stems/piano.wav --json
 ```
 
-Target peaks used in the example project (a reasonable starting point):
+示例项目使用的目标峰值（可作为起点）：
 
-| Track role      | Target peak |
-| --------------- | ----------- |
-| kick            | −14 dBFS    |
-| snare           | −19 dBFS    |
-| hats            | −26 dBFS    |
-| bass            | −15 dBFS    |
-| chordal keys    | −10 dBFS    |
-| pad             | −15 dBFS    |
-| lead            | −20 dBFS    |
-| percussion      | −20 dBFS    |
+| 轨道角色 | 目标峰值 |
+| --- | --- |
+| 底鼓 | −14 dBFS |
+| 军鼓 | −19 dBFS |
+| 踩镲 | −26 dBFS |
+| 贝斯 | −15 dBFS |
+| 和弦键盘 | −10 dBFS |
+| 铺底 | −15 dBFS |
+| 主旋律 | −20 dBFS |
+| 打击乐 | −20 dBFS |
 
-This left the full mix at **−2 dBFS peak, 0 clipping samples**.
+这样得到的整体混音是 **−2 dBFS 峰值、0 个削波样本**。
 
-## Stems are not the mix
+## 分轨不等于混音
 
-Summing all eight stem peaks above would exceed 0 dBFS even though the mix
-peaks at −2 dBFS, because the peaks do not coincide in time. Two rules follow:
+把上面八个分轨的峰值直接相加会超过 0 dBFS，但实际混音峰值只有 −2 dBFS——
+因为各轨峰值不在同一时刻出现。由此有两条规则：
 
-- A stem peak is a guide to that stem's headroom, not to the mix's level.
-- Do not expect `sum(stems) == mix`. Per spec §10.6, stems carry the same event
-  data but no shared bus processing.
+- 分轨峰值是这条轨的余量参考，不是混音电平。
+- 不要期望 `sum(stems) == mix`。按规格 §10.6，分轨带的是同一份事件数据，
+  但不含总线处理。
 
-## Where the target should live
+## 目标该写在哪
 
-There is no master bus limiter in the first version. Headroom is the
-composition's responsibility, so leave ~2–3 dB of peak headroom in the mix.
-If the mix clips, lower the loudest stem's `gainDb` — not every track's.
+当前版本**没有总线限制器**。余量是作品自己的责任，所以混音要留 2–3 dB 峰值余量。
+如果混音削波，降**最响那条轨**的 `gainDb`，不要把所有轨一起降。

@@ -1,66 +1,65 @@
-# Composition API reference
+# Composition API 参考
 
-Source: `@musickit/core` (types, validation) and `@musickit/strudel` (engine).
+来源：`@musickit/core`（类型与校验）、`@musickit/strudel`（引擎）。
 
 ## `defineComposition(input)`
 
-Validates and returns a `Composition`. Throws `CompositionValidationError` with
-a full list of issues, so one bad field does not hide the next.
+校验并返回 `Composition`。失败时抛出 `CompositionValidationError`，
+一次性列出**全部**问题，不会只报第一个。
 
-| Field | Type | Required | Notes |
+| 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `id` | `string` | yes | `^[a-zA-Z0-9._-]+$`; used in output filenames |
-| `title` | `string` | yes | Display name |
-| `bpm` | `number` | yes | > 0, ≤ 1000. Fixed for the whole piece in v1 |
-| `timeSignature` | `{numerator, denominator}` | no | Defaults to 4/4 |
-| `bars` | `number` | **yes** | Positive integer. Total musical length |
-| `seed` | `number` | no | Composition-level seed for reproducibility |
-| `description` | `string` | no | Shown in the Studio |
-| `tracks` | `Track[]` | yes | At least one |
-| `sections` | `Section[]` | no | Metadata + visualization only |
+| `id` | `string` | 是 | `^[a-zA-Z0-9._-]+$`，决定输出文件名 |
+| `title` | `string` | 是 | 显示名 |
+| `bpm` | `number` | 是 | > 0 且 ≤ 1000。当前版本整曲固定 |
+| `timeSignature` | `{numerator, denominator}` | 否 | 默认 4/4 |
+| `bars` | `number` | **是** | 正整数，作品总长度 |
+| `seed` | `number` | 否 | 作品级随机种子 |
+| `description` | `string` | 否 | Studio 里显示 |
+| `tracks` | `Track[]` | 是 | 至少一条 |
+| `sections` | `Section[]` | 否 | 仅元数据，用于可视化 |
 
-Validation beyond Zod: duplicate track ids, duplicate section ids, a section
-extending past `bars`, and overlapping sections are all rejected.
+除 Zod 之外的校验：轨道 id 重复、段落 id 重复、段落超出 `bars`、
+段落互相重叠，都会被拒绝。
 
 ## `defineTrack(input)`
 
-| Field | Type | Notes |
+| 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `id` | `string` | Unique within the composition |
-| `name` | `string` | Display name |
-| `type` | `"instrument" \| "sample"` | Determines Studio inspector (piano roll vs waveform) |
-| `color` | `string` | Hex, e.g. `"#2563EB"` |
-| `instrument` | `string` | Optional logical instrument name |
-| `gainDb` | `number` | −96…24. **Multiplies** with pattern `.gain()` |
+| `id` | `string` | 作品内唯一 |
+| `name` | `string` | 显示名 |
+| `type` | `"instrument" \| "sample"` | 决定检查器显示钢琴卷帘还是事件列表 |
+| `color` | `string` | 十六进制，如 `"#2563EB"` |
+| `instrument` | `string` | 逻辑音色名 |
+| `gainDb` | `number` | −96…24。**与 pattern 的 `.gain()` 相乘** |
 | `pan` | `number` | −1…1 |
-| `pattern` | `MusicPattern` | Wrap with `strudelPattern(...)` |
-| `params` | `Record<string, unknown>` | Merged into every event of this track |
+| `pattern` | `MusicPattern` | 用 `strudelPattern(...)` 包装 |
+| `params` | `Record<string, unknown>` | 合并进该轨每个事件 |
 
 ## `defineSection(input)`
 
-`{ id, name, startBar, bars, color? }`. `startBar` is 0-based.
+`{ id, name, startBar, bars, color? }`。`startBar` 从 0 开始。
 
-**Sections are metadata.** They draw the arrangement ruler and describe form;
-they do **not** change what a pattern plays. To make a section musically
-different, write different patterns per region — see
-[arrangement.md](arrangement.md) and Strudel's `arrange`.
+**段落只是元数据。** 它画时间轴标尺、描述曲式意图，**不会**改变任何
+pattern 播放的内容。要让段落真正有区别，得写不同的 pattern——
+见 [arrangement.md](arrangement.md) 和 Strudel 的 `arrange`。
 
 ## `defineProject(input)`
 
-`{ compositions: Composition[] }`. A project may hold many compositions; the
-Studio lists all of them. Composition ids must be unique.
+`{ compositions: Composition[] }`。一个项目可以有多首作品，Studio 全部列出。
+作品 id 必须唯一。
 
-## Patterns
+## 模式
 
-`strudelPattern(...)` wraps a Strudel pattern into MusicKit's engine-agnostic
-handle. Import Strudel helpers from `@musickit/strudel`, not from
-`@strudel/core` directly, so the mini-notation parser is installed for you.
+`strudelPattern(...)` 把 Strudel pattern 包成 MusicKit 的引擎无关句柄。
+Strudel 的辅助函数从 `@musickit/strudel` 导入，不要直接从 `@strudel/core`
+导入——前者会帮你安装好 mini-notation 解析器。
 
 ```ts
 import { note, s, stack, arrange, withSeed, strudelPattern } from '@musickit/strudel';
 ```
 
-## Time units (`@musickit/core`)
+## 时间单位（`@musickit/core`）
 
 ```ts
 secondsPerBar(96)                        // 2.5
@@ -69,10 +68,10 @@ barRangeToSeconds(8, 16, 96)             // { startSeconds: 20, endSeconds: 40 }
 displayBar(0)                            // 1
 ```
 
-One Strudel cycle is one bar. Internal timing keeps exact fractions; seconds are
-computed only when producing a Render Plan or an export.
+一个 Strudel cycle 就是一个小节。内部时间保留精确分数，只有在生成
+Render Plan 或导出时才换算成秒。
 
-## Gain helpers
+## 增益工具
 
 ```ts
 dbToGain(-6)    // 0.501...
@@ -80,36 +79,36 @@ gainToDb(0.5)   // -6.02...
 clampPan(2)     // 1
 ```
 
-## The Render Plan
+## Render Plan
 
-`compileComposition(composition)` returns `{ plan?, diagnostics }`. It never
-throws for a broken track — it records a diagnostic and continues, so the Studio
-can keep the last good revision.
+`compileComposition(composition)` 返回 `{ plan?, diagnostics }`。
+单条轨出错时**不会抛异常**，而是记一条诊断继续下去——这样 Studio 才能保留
+上一次有效版本。
 
 ```ts
 {
   compositionId, revision, bpm, timeSignature, bars,
-  durationSeconds,   // musical length, excludes tail
-  tailSeconds,       // extra rendered time for effect decay
+  durationSeconds,   // 音乐本体时长，不含尾音
+  tailSeconds,       // 额外渲染的效果尾音
   tracks: [{ id, name, type, color, instrument, gainDb, pan, eventCount }],
   assets: [],
   events: [{
     id, trackId, type: 'note'|'sample'|'control',
     startCycle, durationCycles, startSeconds, durationSeconds,
     pitch?, frequency?, gain?, pan?, instrumentId?, sampleId?,
-    params   // raw engine parameters, preserved verbatim
+    params   // 引擎原始参数，原样保留
   }]
 }
 ```
 
-`revision` is a content hash of the musical definition. It changes when bpm,
-bars, time signature, seed, tracks or their levels change.
+`revision` 是音乐定义的内容哈希。bpm、bars、拍号、seed、轨道或音量变化时它
+会变。
 
-### Diagnostic codes
+### 诊断码
 
-| Code | Severity | Meaning |
+| 码 | 级别 | 含义 |
 | --- | --- | --- |
-| `TRACK_PATTERN_FAILED` | error | Pattern threw during evaluation |
-| `TRACK_EMPTY` | warning | Track produced 0 events |
-| `EVENTS_BEYOND_LENGTH` | warning | Events start after the declared `bars` |
-| `COMPOSITION_STRUCTURE` | error | Structural problem found by `check` |
+| `TRACK_PATTERN_FAILED` | error | pattern 求值时抛异常 |
+| `TRACK_EMPTY` | warning | 轨道产生 0 个事件 |
+| `EVENTS_BEYOND_LENGTH` | warning | 有事件起始于声明的 `bars` 之后 |
+| `COMPOSITION_STRUCTURE` | error | `check` 发现的结构问题 |

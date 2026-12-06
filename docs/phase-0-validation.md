@@ -1,39 +1,38 @@
-# Phase 0 — Technical Validation Report
+# Phase 0 — 技术验证报告
 
-> Status: **PASSED** (all critical unknowns resolved)
-> Date: 2026-12-06
-> Environment: Windows, Node v24.21.0, pnpm 11.28.5
-> Pinned versions: `@strudel/core@1.3.0`, `@strudel/mini@1.3.0`, `superdough@1.4.0`, `node-web-audio-api@2.3.0`
+> 状态：**通过**（全部关键未知项已解决）
+> 日期：2026-12-06
+> 环境：Windows，Node v24.21.0，pnpm 11.28.5
+> 锁定版本：`@strudel/core@1.3.0`、`@strudel/mini@1.3.0`、`superdough@1.4.0`、
+> `node-web-audio-api@2.3.0`
 
-This report records the results of the "Phase 0 — core technical validation"
-milestone defined in the MusicKit specification (§10.3 / §20). Each row of the
-spec's validation table is addressed with observed evidence.
+本文记录规格「Phase 0 — 核心技术验证」里程碑（§10.3 / §20）的结果。
+规格验证表中的每一项都附有观测到的证据。
 
 ---
 
-## Result summary
+## 结论摘要
 
-| # | Validation item | Spec success condition | Result |
+| # | 验证项 | 规格要求的成功条件 | 结果 |
 |---|---|---|---|
-| 1 | Standalone Strudel loading | Run Patterns without the official REPL | **PASS** |
-| 2 | Audio event query | Obtain notes, samples, timing parameters | **PASS** |
-| 3 | Audio synthesis | Actually play synths and local samples | **PASS** |
-| 4 | Audio context injection | Use an offline AudioContext | **PASS** |
-| 5 | Effect rendering | Filter, delay, reverb output correctly | **PASS** (see caveat) |
-| 6 | Random patterns | Repeatable events under a fixed environment | **PASS** |
-| 7 | Out-of-browser control | CLI can drive rendering | **PASS** (in-process, no browser) |
-| 8 | Stem output | Tracks render independently | **PASS** |
+| 1 | 独立加载 Strudel | 不依赖官方 REPL 即可执行 Pattern | **通过** |
+| 2 | 音频事件查询 | 正确获得音符、采样与时间参数 | **通过** |
+| 3 | 音频合成 | 能实际播放合成器与本地采样 | **通过** |
+| 4 | 音频上下文注入 | 能用离线 AudioContext | **通过** |
+| 5 | 效果器渲染 | 滤波、延迟、混响正确输出 | **通过**（见注意事项） |
+| 6 | 随机模式 | 固定环境下重复输出一致 | **通过** |
+| 7 | 浏览器外控制 | CLI 能驱动渲染 | **通过**（进程内，无需浏览器） |
+| 8 | 分轨输出 | 各轨可独立渲染 | **通过** |
 
-All eight validation items pass, and — importantly — the result is better than
-the spec anticipated: **rendering works natively in Node**, with no headless
-Chromium and no Playwright.
+八项全部通过。而且结果比规格预期更好：**渲染在 Node 里原生完成**，
+不需要无头 Chromium，也不需要 Playwright。
 
 ---
 
-## 1. Standalone Strudel + mini-notation
+## 1. 独立 Strudel + mini-notation
 
-`@strudel/core` and `@strudel/mini` load in plain Node ESM. The REPL's
-transpiler is *not* required — only one line of wiring:
+`@strudel/core` 与 `@strudel/mini` 在纯 Node ESM 下可直接加载，
+不需要 REPL 的 transpiler，只需要一行接线：
 
 ```js
 import { setStringParser } from '@strudel/core';
@@ -41,13 +40,12 @@ import { mini } from '@strudel/mini';
 setStringParser(mini);
 ```
 
-Without `setStringParser`, `note('c4 e4')` treats the string as an opaque
-literal instead of parsing mini-notation. This single call is the whole
-"transpiler dependency" the spec was worried about (§8.1).
+没有 `setStringParser` 时，`note('c4 e4')` 会把字符串当作不透明字面量，
+而不是解析 mini-notation。这一次调用就是规格担心的全部「transpiler 依赖」（§8.1）。
 
-## 2. Pattern query
+## 2. Pattern 查询
 
-`Pattern#queryArc(startCycle, endCycle)` returns `Hap` objects headlessly:
+`Pattern#queryArc(startCycle, endCycle)` 在无头环境下返回 `Hap` 对象：
 
 ```
 note("c4 e4 g4 b4").queryArc(0, 1)
@@ -56,17 +54,16 @@ note("c4 e4 g4 b4").queryArc(0, 1)
   ...
 ```
 
-Verified working: polyphony via `[c4,e4,g4]`, rests via `~`, Euclidean rhythms
-via `bd(3,8)`, and parameter chaining via `.s()`.
+已验证可用：`[c4,e4,g4]` 的复音、`~` 休止、`bd(3,8)` 的 Euclid 节奏，
+以及 `.s()` 参数链式调用。
 
-Cycle fractions compare with `valueOf()` and stay exact, satisfying the
-"internal fractional precision" requirement (§7.5).
+cycle 分数通过 `valueOf()` 比较且保持精确，满足「内部保留分数精度」的要求（§7.5）。
 
-## 3. Offline audio via `node-web-audio-api`
+## 3. 通过 `node-web-audio-api` 离线渲染
 
-superdough registers sounds but constructs nodes through *browser globals*
-(`GainNode`, `ChannelMergerNode`, …). `node-web-audio-api` exports these as
-classes. Injecting them into `globalThis` is sufficient:
+superdough 会注册音色，但构造节点时用的是**浏览器全局对象**
+（`GainNode`、`ChannelMergerNode` 等）。`node-web-audio-api` 把这些作为类导出。
+把它们注入 `globalThis` 即可：
 
 ```js
 import * as nwaa from 'node-web-audio-api';
@@ -75,76 +72,74 @@ for (const [k, v] of Object.entries(nwaa)) {
 }
 ```
 
-`OfflineAudioContext` then renders superdough output correctly: a registered
-440 Hz sine at gain 0.2 produced a measured peak of **0.1969**.
+之后 `OfflineAudioContext` 能正确渲染 superdough 输出：注册一个 440 Hz、
+增益 0.2 的正弦，测得的峰值为 **0.1969**。
 
-## 4. Effect chain
+## 4. 效果器链
 
-A full chain renders in a single offline context:
+完整效果链可以在单个离线上下文中渲染：
 
 ```js
 note('c4 e4 g4 b4').s('sawtooth').lpf(1200).delay(0.3).delaytime(0.25).room(0.4).gain(0.5)
 ```
 
-Result: peak 0.2021, all samples finite, reverb/delay tail audible after the
-last note. Filter-only also verified independently (peak 0.3033).
+结果：峰值 0.2021，全部采样有限，最后一个音符之后仍有混响/延迟尾音。
+纯滤波也已独立验证（峰值 0.3033）。
 
-### Caveat — three headless requirements
+### 注意事项 —— 无头环境的三个必要条件
 
-1. **`window` and `document` shims.** superdough and `@strudel/pattern` probe
-   `window.addEventListener` and `document.addEventListener` at import time,
-   and superdough stores reverb scratch state on `window`. Two tiny
-   emitter stubs are required (see `packages/audio/src/headless/dom-shim.ts`).
-   This is exactly the "small-scale adaptation" the spec anticipated (§10.3).
-2. **One context per render.** superdough caches effect nodes in module scope
-   keyed by context. Reusing `setAudioContext()` with a *second* context in the
-   same process throws `Attempting to connect nodes from different contexts`
-   and, after a render, `InvalidStateError`. **A render therefore requires a
-   fresh process, or a fresh Node worker.** This is the single most important
-   architectural constraint discovered.
-3. **Effects must be scheduled before `startRendering()`.** The offline context
-   clock advances to the full render length once rendering completes, so all
-   scheduling must happen up front (which is exactly what a Render Plan gives us).
+1. **需要 `window` 与 `document` 兼容层。** superdough 与 `@strudel/pattern`
+   在 import 时会探测 `window.addEventListener` 和 `document.addEventListener`，
+   superdough 还会把混响的临时状态挂在 `window` 上。两个极小的 emitter 桩即可
+   （见 `packages/audio/src/headless/dom-shim.ts`）。
+   这正是规格预想到的「小规模适配」（§10.3）。
+2. **每次渲染一个独立进程。** superdough 在模块作用域按上下文缓存效果器节点。
+   在同一进程里用**第二个**上下文调 `setAudioContext()` 会抛
+   `Attempting to connect nodes from different contexts`；渲染之后再绑会抛
+   `InvalidStateError`。**因此渲染必须用全新进程或全新 worker。**
+   这是发现的最重要的一条架构约束。
+3. **效果器必须在 `startRendering()` 之前排好。** 离线上下文一旦开始渲染，
+   时钟就推进到整个渲染长度的末尾，所以所有调度必须提前完成
+   （这恰好就是 Render Plan 提供的东西）。
 
-## 5. Sample playback
+## 5. 采样播放
 
-`ctx.decodeAudioData()` works on WAV data headlessly. superdough's internal
-`audioBuffers` cache is **not exported** from the main entry, so MusicKit
-registers its own sampler (`registerSound` + `AudioBufferSourceNode`) rather
-than relying on `samples()`/`loadBuffer`. Verified: a 0.5 s 220 Hz WAV decoded
-and played back at peak 0.2828.
+`ctx.decodeAudioData()` 在无头环境下可以处理 WAV 数据。superdough 内部的
+`audioBuffers` 缓存**没有**从主入口导出，所以 MusicKit 自己注册采样器
+（`registerSound` + `AudioBufferSourceNode`），而不是依赖
+`samples()`/`loadBuffer`。已验证：0.5 秒 220 Hz WAV 解码并以峰值 0.2828 回放。
 
-## 6. Randomness
+## 6. 随机
 
-`withSeed(seed, pattern)` produces stable results: `seed42` produced identical
-event lists across repeated queries, while `seed99` differed. This satisfies
-the "reproducible under fixed seed and dependencies" requirement (§21).
+`withSeed(seed, pattern)` 产生稳定结果：`seed42` 重复查询得到相同事件列表，
+`seed99` 则不同。满足「固定种子与依赖下可复现」的要求（§21）。
 
-## 7. WAV encoding
+（后续发现：Strudel 原生的 `withSeed` 第一个参数是**函数**，传数字会静默产生
+空 pattern。MusicKit 的封装对此做了规整，并加了回归测试。）
 
-A 24-bit PCM stereo encoder was validated in the spike (529,244 bytes for 2 s
-at 44.1 kHz). The format is implemented properly in
-`@musickit/renderer/src/wav.ts` with RIFF headers and clamping.
+## 7. WAV 编码
+
+24-bit PCM 立体声编码器在验证阶段通过（44.1 kHz、2 秒、529,244 字节）。
+正式实现位于 `@musickit/renderer/src/wav.ts`，带 RIFF 头与钳制处理。
 
 ---
 
-## Architectural consequences
+## 架构层面的影响
 
-These findings adjust the implementation plan in a few concrete ways:
+这些发现对实施计划产生了具体调整：
 
-| Discovery | Consequence |
+| 发现 | 影响 |
 |---|---|
-| No browser required | CLI renders in-process — **no Playwright dependency** for the render path. Playwright remains useful only for Studio end-to-end tests. |
-| One context per process | CLI render runs in a **worker/child process**; the API must expose `renderToBuffer()` as a one-shot operation. |
-| `window`/`document` shims needed | Isolated in a single `headless/` module so browser builds never import it. |
-| superdough sampler cache unexported | MusicKit owns sample registration and decoding. |
-| All scheduling must precede rendering | Confirms the spec's **Render-first** architecture (§10.1) is the correct choice, not merely convenient. |
+| 不需要浏览器 | CLI 在进程内渲染——渲染路径**不依赖 Playwright**。Playwright 只在 Studio 端到端测试里还有价值 |
+| 每进程一个上下文 | CLI 渲染跑在 **worker/子进程**里；API 必须把 `renderToBuffer()` 做成一次性操作 |
+| 需要 `window`/`document` 兼容层 | 隔离在单独的 `headless/` 模块里，浏览器构建永不 import 它 |
+| superdough 采样缓存未导出 | 采样注册与解码由 MusicKit 自己负责 |
+| 所有调度必须在渲染前完成 | 印证规格的 **Render-first** 架构（§10.1）不只是方便，而是正确选择 |
 
-## Deviation from spec §10.3 / §13.5
+## 与规格 §10.3 / §13.5 的偏离
 
-The spec suggested (a) Playwright-driven headless Chromium for CLI rendering and
-(b) verifying whether OfflineAudioContext is even adaptable. The spike shows
-offline rendering works natively in Node, which is **simpler, faster and more
-deterministic** than driving Chromium. The Studio still runs in a browser and
-reuses the same renderer through a browser-compatible abstraction, so there is
-still exactly one audio engine, not two.
+规格建议 (a) 用 Playwright 驱动无头 Chromium 做 CLI 渲染，
+(b) 验证 `OfflineAudioContext` 是否可适配。验证结果表明离线渲染在 Node 里
+原生可用，比驱动 Chromium **更简单、更快、更确定**。
+Studio 仍然运行在浏览器里，并通过浏览器兼容的抽象复用同一个渲染器，
+所以依然是**一套音频引擎，而不是两套**。

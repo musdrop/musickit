@@ -1,11 +1,11 @@
-# Licensing
+# 许可证
 
-This document records the licensing position. It is engineering diligence, not
-legal advice — confirm with counsel before commercial distribution.
+本文记录许可状况。这是工程层面的尽职记录，不构成法律意见——
+商业分发前请咨询律师。
 
-## Verified dependency licenses
+## 依赖许可证（已核验）
 
-| Package | Version | License |
+| 包 | 版本 | 许可证 |
 | --- | --- | --- |
 | `@strudel/core` | 1.3.0 | AGPL-3.0-or-later |
 | `@strudel/mini` | 1.3.0 | AGPL-3.0-or-later |
@@ -14,56 +14,45 @@ legal advice — confirm with counsel before commercial distribution.
 | `commander` | 12.x | MIT |
 | `zod` | 3.x | MIT |
 
-License fields read from each package's `package.json` in the installed
-dependency tree.
+数据读取自依赖树中各 `package.json` 的 `license` 字段。
 
-## Why MusicKit is AGPL-3.0-or-later
+## 为什么 MusicKit 是 AGPL-3.0-or-later
 
-MusicKit imports Strudel and superdough directly and combines them into a single
-program: pattern data from Strudel is compiled into a Render Plan and passed
-straight into superdough's synthesis graph, in one process, as one work.
+MusicKit 直接 import Strudel 与 superdough，并把它们组合成单一程序：
+Strudel 的 pattern 数据编译成 Render Plan，直接送进 superdough 的合成图，
+在同一进程里构成同一件作品。
 
-Splitting the code into separate npm packages does **not** by itself remove the
-obligation (spec §19.2 makes the same point). Because the combined work is
-distributed, the AGPL's source-availability and downstream-licensing terms
-apply, and MusicKit therefore adopts the same license rather than attempting a
-weaker one.
+把代码拆成多个 npm 包**本身**并不能免除义务（规格 §19.2 也是这个观点）。
+因为组合后的整体被分发，AGPL 的源码提供与下游许可条款就适用，
+所以 MusicKit 采用同样的许可证，而不是试图用更宽松的协议。
 
-### What this means in practice
+### 实际意味着什么
 
-- Redistributing MusicKit, or a product built on it, requires making the
-  corresponding source available under the AGPL.
-- **Offering it as a network service** triggers AGPL §13: users interacting with
-  it remotely must be offered the source. This is the clause most often
-  overlooked by hosted products.
-- Modifications must be released under the same terms.
+- 分发 MusicKit 或基于它构建的产品，需要以 AGPL 提供对应源码。
+- **作为网络服务提供会触发 AGPL §13**：远程与之交互的用户必须能获得源码。
+  这是托管类产品最常忽略的一条。
+- 修改必须以相同条款发布。
 
-If a permissively licensed or closed distribution is required, the realistic
-option is to replace the Strudel/superdough layer — which is exactly why the
-engine sits behind `PatternAdapter` and the `@musickit/strudel` package boundary
-(§8.2). That boundary is a licensing escape hatch as much as an architectural
-one; note that it only helps if the Strudel dependency is actually removed, not
-merely wrapped.
+如果需要宽松许可证或闭源分发，现实的选择是**替换掉 Strudel/superdough 那一层**
+——这正是引擎被放在 `PatternAdapter` 和 `@musickit/strudel` 包边界之后的原因
+（§8.2）。这个边界既是架构隔离，也是许可证上的出路；但要注意，只有真的
+**移除** Strudel 依赖才有效，仅仅包一层不算。
 
-## Audio assets
+## 音频素材
 
-Samples, soundfonts and multisample instruments carry their **own** copyright
-and distribution terms, independent of the software license. Before adding
-anything under `public/samples/`:
+采样、SoundFont 和多采样乐器各自有独立的版权与分发条款，与软件许可证无关。
+在 `public/samples/` 下添加任何文件之前：
 
-- record the source, author and license
-- record whether redistribution is permitted
-- record a file hash
+- 记录来源、作者与许可证
+- 记录是否允许再分发
+- 记录文件哈希
 
-The asset manifest format anticipated by the spec (§9.4) has fields for
-`license`, source and hash. **The first version ships no bundled samples** —
-the example project synthesises all percussion — precisely to avoid shipping
-audio of uncertain provenance.
+规格 §9.4 设想的素材清单格式包含 `license`、来源与哈希字段。
+**当前版本不分发任何内置采样**——示例中的所有打击乐都是合成器生成的，
+正是为了避开来源不明的音频。
 
-## Follow-up
+## 后续事项
 
-- Add a machine-readable asset license manifest to the scaffold.
-- Verify licenses of any Strudel sub-packages added later; the `@strudel/*`
-  family is not guaranteed to be uniform.
-- Re-check at each dependency upgrade; a license change upstream is silently
-  breaking for a project that has not been audited.
+- 给脚手架加机器可读的素材许可清单。
+- 以后如果要加 Strudel 子包，逐个核验许可证，`@strudel/*` 系列不保证统一。
+- 每次升级依赖都重新核对；上游改许可证对未做过审计的项目是静默破坏。

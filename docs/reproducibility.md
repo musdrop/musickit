@@ -1,61 +1,52 @@
-# Reproducibility: what is and is not byte-exact
+# 可复现性：哪些是逐字节一致的，哪些不是
 
-The spec (§1.2, §21) asks for reproducible output "under fixed dependencies,
-sound sources, random seeds and rendering environment". This document states
-precisely what is guaranteed, because the honest answer is narrower than
-"identical WAV bytes".
+规格（§1.2、§21）要求「在固定依赖、音源、随机种子和渲染环境的条件下」
+输出可复现。本文精确说明保证了什么——诚实的答案比「WAV 字节完全相同」要窄。
 
-## Guaranteed reproducible
+## 保证可复现
 
-**The Render Plan is fully deterministic.** For a fixed composition and fixed
-seeds, these are identical across runs and machines:
+**Render Plan 是完全确定的。** 固定作品与种子后，以下内容在每次运行、每台机器
+上都一致：
 
-- the set and order of musical events
-- each event's start cycle, duration, pitch, velocity/gain and parameters
-- the `revision` hash
-- the MIDI export (byte-identical)
+- 音乐事件的集合与顺序
+- 每个事件的起始 cycle、时值、音高、力度/增益与参数
+- `revision` 哈希
+- MIDI 导出（逐字节一致）
 
-Verified: compiling the same composition twice produces byte-identical
-`JSON.stringify(events)`, including patterns using `.room()`, `.delay()` and
-seed-based randomness such as `degradeBy`.
+已验证：同一作品编译两次，`JSON.stringify(events)` 完全相同，包括使用了
+`.room()`、`.delay()` 和种子化随机（如 `degradeBy`）的 pattern。
 
-**Seeded randomness is stable.** `withSeed(42, ...)` yields the same event list
-on every run and on every machine; a different seed yields a different list.
-See `packages/strudel/src/seed.ts` — note Strudel's `withSeed` takes a
-*function*, and passing a number silently produces an empty pattern.
+**种子化随机是稳定的。** `withSeed(42, ...)` 每次运行、每台机器产出相同的事件
+列表；换种子则不同。注意 Strudel 的 `withSeed` 接受**函数**，传数字会静默产生
+空 pattern（见 `packages/strudel/src/seed.ts`）。
 
-## NOT byte-exact
+## 不保证逐字节一致
 
-**Rendered WAV output varies run to run.** Measured on the example project: two
-renders of the same revision differed in ~11.5M of 12.1M data bytes, with peak
-levels moving between −1.73 and −2.51 dBFS.
+**渲染出的 WAV 每次运行都会不同。** 在示例项目上实测：同一 revision 渲染两次，
+约 1210 万数据字节里有约 1150 万不同，峰值在 −1.73 与 −2.51 dBFS 之间浮动。
 
-Root cause: superdough synthesises its reverb impulse response with
-`Math.random()` (`superdough/dist/index.mjs:557`, inside `generateReverb`).
-Every render therefore convolves with a different random tail. Any composition
-using `.room()` (or `.roomsize()`, `.delay()` with feedback) inherits this.
+根因：superdough 用 `Math.random()` 合成混响脉冲响应
+（`superdough/dist/index.mjs:557`，`generateReverb` 内部）。因此每次渲染卷积的
+是随机尾音。任何使用 `.room()`（或 `.roomsize()`、带反馈的 `.delay()`）的作品
+都会继承这一性质。
 
-This is a dependency-level property, not a MusicKit bug, and it is not
-something the first version should paper over by shipping a fake
-"deterministic" flag.
+这是依赖库层面的特性，不是 MusicKit 的 bug，也不该用伪造的「确定性」开关
+掩盖过去。
 
-### What to do when reproducible audio matters
+### 需要可复现音频时怎么办
 
-1. **Compare within tolerance, not by hash.** Peak/RMS within ~1 dB, and an
-   identical event list, is a meaningful regression test. Byte comparison is not.
-2. **Avoid `.room()`/`.delay()` for strict renders.** A dry composition renders
-   considerably closer to deterministic (only floating-point summation order
-   varies).
-3. **Treat the Render Plan as the artifact of record.** Version-control the
-   source and the plan; treat WAVs as derived output (spec §17).
+1. **按容差比较，不要比哈希。** 峰值/RMS 相差约 1 dB 以内、事件列表完全相同，
+   已经是有意义的回归测试。字节比较没有意义。
+2. **严格场景下避免 `.room()`/`.delay()`。** 干声作品更接近确定
+   （只剩浮点求和顺序的差异）。
+3. **以 Render Plan 作为记录载体。** 版本控制源码和 plan，把 WAV 当派生产物
+   （规格 §17）。
 
-## Implications for tests
+## 对测试的影响
 
-`packages/renderer/test/render.test.ts` asserts musical properties (audible,
-finite, correct duration, expected event count) rather than exact samples. That
-is deliberate: a byte-equality assertion here would be flaky.
+`packages/renderer/test/render.test.ts` 断言的是音乐属性（可听、数值有限、
+时长正确、事件数符合预期），而不是精确采样值。这是刻意的——在这里做字节相等
+断言必然 flaky。
 
-If strict determinism becomes a requirement, the options are to inject a seeded
-PRNG into superdough's reverb generation, or to precompute and ship a fixed
-impulse response. Both are tracked as follow-up work rather than silently
-attempted.
+如果将来要求严格确定性，可选方案是给 superdough 的混响生成注入种子化 PRNG，
+或者预生成并分发一个固定脉冲响应。这两项记为后续工作，而不是悄悄尝试。

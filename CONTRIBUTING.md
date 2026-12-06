@@ -1,91 +1,88 @@
-# Contributing to MusicKit
+# 为 MusicKit 做贡献
 
-Thanks for helping. This project has one unusual property: **the build product
-is audio**, so "it compiles" is not the same as "it works".
+感谢帮忙。这个项目有一个不寻常的性质：**构建产物是音频**，
+所以「能编译」不等于「能工作」。
 
-## Setup
+## 环境准备
 
 ```bash
-pnpm install     # Node 22+ required (native TypeScript execution)
-pnpm verify      # typecheck → tests → build → render smoke test
+pnpm install     # 需要 Node 22+（依赖原生 TypeScript 执行）
+pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟
 ```
 
-`pnpm verify` is the single command that proves the project is healthy. Run it
-before opening a PR. CI runs the same script on Linux and Windows, Node 22 and 24.
+`pnpm verify` 是证明项目健康的唯一命令。提交 PR 前必须跑。
+CI 在 Linux 和 Windows、Node 22 和 24 上跑同一个脚本。
 
-## The three rules worth knowing
+## 值得先知道的三个规则
 
-**1. Test behaviour, not bytes.** Rendered WAV output is *not* byte-reproducible
-when a composition uses reverb or delay — superdough generates impulse responses
-with `Math.random()`. Assert on the event list, or on audio properties
-(peak/RMS/duration/clipping), never on a hash. See
-[docs/reproducibility.md](docs/reproducibility.md).
+**1. 断言行为，不要断言字节。** 作品一旦用了混响或延迟，渲染出的 WAV
+**不是**逐字节可复现的——superdough 用 `Math.random()` 生成脉冲响应。
+断言事件列表，或断言音频属性（峰值/RMS/时长/是否削波），绝不要断言哈希。
+见 [reproducibility.md](reproducibility.md)。
 
-**2. Each render needs its own process.** superdough binds a single
-`AudioContext` per process. A second render in the same process throws. That is
-why stems run in workers; do not "optimise" that away.
+**2. 每次渲染需要独立进程。** superdough 每进程只能绑定一个
+`AudioContext`。同进程内第二次渲染会抛异常。分轨走 worker 就是因此，
+不要「优化」掉。
 
-**3. Document the traps you hit.** This stack has several silent-failure modes
-(`withSeed(42, p)`, `arrange` with a rest, `gainDb` compounding with `.gain()`).
-Each one is pinned by a regression test and explained in
-[AGENTS.md](AGENTS.md). If you find a new one, add both.
+**3. 踩到的坑要写下来。** 这套技术栈有好几个静默失败模式
+（`withSeed(42, p)`、`arrange` 里的休止符、`gainDb` 与 `.gain()` 相乘）。
+每个都同时有回归测试和说明。发现新坑时，**两样都要加**。
 
-## Where to make changes
+## 改哪里
 
-| Area | Package | Notes |
+| 区域 | 包 | 注意 |
 | --- | --- | --- |
-| Composition API, validation, time | `@musickit/core` | Keep engine-agnostic |
-| Strudel integration | `@musickit/strudel` | The only place that may know `Pattern`/`Hap` |
-| Web Audio bootstrap, samples | `@musickit/audio` | Headless shims live in `src/headless/` |
-| WAV, stems, worker | `@musickit/renderer` | Stems must stay isolated per process |
-| Analysis | `@musickit/analyzer` | Pure functions, no audio context |
-| Commands | `@musickit/cli` | Every command needs `--json` |
+| 作品 API、校验、时间 | `@musickit/core` | 保持引擎无关 |
+| Strudel 集成 | `@musickit/strudel` | 唯一允许知道 `Pattern`/`Hap` 的地方 |
+| Web Audio 引导、采样 | `@musickit/audio` | 无头兼容层在 `src/headless/` |
+| WAV、分轨、worker | `@musickit/renderer` | 分轨必须进程隔离 |
+| 分析 | `@musickit/analyzer` | 纯函数，不依赖音频上下文 |
+| 命令 | `@musickit/cli` | 每个命令都要支持 `--json` |
+| Web 界面 | `@musickit/studio` | 界面文案用中文 |
 
-Adding a dependency requires a reason. The stack is deliberately small.
+新增依赖需要理由。技术栈刻意保持精简。
 
-## Cross-package imports (worth reading)
+## 跨包导入（值得读）
 
-Package `exports` point at `dist/`, because that is what must be published. Two
-consequences:
+包的 `exports` 指向 `dist/`，因为那是要发布的东西。两个后果：
 
-- **Typecheck** uses `tsconfig.typecheck.json`, which maps `@musickit/*` to
-  source, so a fresh clone typechecks before anything is built.
-- **Tests** use `vitest.shared.ts` aliases for the same reason. Without them,
-  tests would silently exercise a stale `dist/`.
+- **类型检查**用 `tsconfig.typecheck.json`，把 `@musickit/*` 映射到源码，
+  这样刚 clone 下来、还没构建时也能检查。
+- **测试**用 `vitest.shared.ts` 的 alias，原因相同。没有它，测试会悄悄跑
+  过期的 `dist/`，形成「改了源码测试还绿」的假象。
 
-Do not add paths to `tsconfig.base.json`: build configs inherit it, and mapping
-to a sibling package's `src` puts files outside `rootDir`.
+不要把 paths 加到 `tsconfig.base.json`：build 配置会继承它，映射到兄弟包的
+`src` 会让文件落在 `rootDir` 之外。
 
-## Committing
+## 提交
 
 ```
-<area>: <what changed>
+<范围>: <改了什么>
 
-<why it changed, and what you verified>
+<为什么改，以及你怎么验证的>
 ```
 
-Use `pnpm verify` output as your evidence. Avoid claiming a fix works without it.
+把 `pnpm verify` 的输出当作证据。没有验证就不要声称修好了。
+新发现的陷阱要同时更新 `AGENTS.md` 与对应测试。
 
-## Releasing
+## 发布
 
-Maintainers only. See [docs/releasing.md](docs/releasing.md). In short:
+仅维护者。见 [releasing.md](releasing.md)。简而言之：
 
 ```bash
 node scripts/version.mjs 0.2.0
-node scripts/release-check.mjs   # packs + installs into a clean project
+node scripts/release-check.mjs   # 打包装到干净项目
 node scripts/publish.mjs --dry-run
 node scripts/publish.mjs
 ```
 
-Publishing **must** go through `pnpm publish`; `npm publish` leaves
-`workspace:*` specifiers in the tarball and produces an uninstallable package.
+发布**必须**走 `pnpm publish`；`npm publish` 会在 tarball 里留下
+`workspace:*`，产出装不上的包。
 
-## Licensing
+## 许可证
 
-MusicKit is AGPL-3.0-or-later, because it integrates Strudel and superdough
-(also AGPL). Contributions are accepted under the same license. See
-[docs/licensing.md](docs/licensing.md) — read it before proposing a change to
-the dependency structure.
+MusicKit 采用 AGPL-3.0-or-later，因为它集成了同样为 AGPL 的 Strudel 与
+superdough。贡献按同一许可证接受。提议改动依赖结构前请先读
+[licensing.md](licensing.md)。
 
-Do not add audio samples unless you can document their origin and redistribution
-terms.
+不要添加来源或再分发条款说不清的音频素材。

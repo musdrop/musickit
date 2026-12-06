@@ -22,6 +22,15 @@ npx musickit analyze out/<id>.wav   # 4. 削波了吗 / 是静音吗
 第 2 步抓住最常见的失败：**某条轨静默了却没有报错**。
 第 4 步抓住第二常见的：**和弦轨削波**。
 
+### 排查用的额外命令
+
+```bash
+npx musickit instruments         # 有哪些音色可用（改代码前先查，别猜）
+npx musickit samples             # 项目里有哪些本地采样（空是正常的）
+npx musickit inspect --symbolic  # 哪几小节完全没声音（silentBars）
+npm run studio                   # 打开 Web 界面试听和看时间轴
+```
+
 ## 写作规范
 
 ```ts

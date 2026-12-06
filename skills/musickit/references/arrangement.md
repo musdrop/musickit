@@ -1,56 +1,54 @@
-# Arrangement: making sections actually sound different
+# 曲式编排：让段落真正听起来不一样
 
-`defineSection` is **metadata**. It draws the ruler and records intent; it does
-not modify any track. To change what a track plays across a form, gate the
-pattern.
+`defineSection` 是**元数据**。它画标尺、记录意图，不改变任何轨道。
+要让一条轨在不同段落播放不同内容，有两个机制。
 
-## CRITICAL: `arrange` silently drops everything when a segment is silent
+## 严重警告：`arrange` 里有休止符会静音整条轨
 
-This was measured against Strudel 1.3.0 and is the single most surprising
-behaviour in this stack:
+这是本技术栈最反直觉的行为，实测于 Strudel 1.3.0：
 
 ```ts
 arrange([8, s('~'), 4, note('c5 e5'), 4, s('~')])
-// ^ queryArc over ANY bar returns ZERO events, including bars 8-11
+// ↑ 查询任何小节都返回零事件，包括第 8-11 小节
 ```
 
-A silent segment (`s('~')` or `silence`) makes the **entire** pattern return no
-events. It does not error; the track just goes quiet everywhere.
+只要有一段是 `s('~')` 或 `silence`，**整个** pattern 返回零事件。
+它不报错，整条轨就是没声音。
 
-| Pattern | Events per bar, 16 bars |
+| Pattern | 16 小节内每小节的事件数 |
 | --- | --- |
 | `arrange([8, s('~'), 4, note(...), 4, s('~')])` | `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]` |
 | `arrange([8, silence, 8, note(...)])` | `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]` |
-| `arrange([4, note(...), 12, note(...)])` | all bars non-empty |
+| `arrange([4, note(...), 12, note(...)])` | 每小节都有 |
 
-**Conclusion: never put a rest in an `arrange` segment.** `arrange` is only safe
-when every segment actually plays.
+**结论：`arrange` 的每一段都必须是真有内容的 pattern。** 只有在这种前提下
+它才是安全的。
 
-## Use `.mask()` to gate sections instead
+## 用 `.mask()` 做段落开关
 
-`mask` takes a per-bar 0/1 pattern and reliably mutes the 0 bars:
+`mask` 接受一个逐小节 0/1 的模式，可靠地静音 0 的小节：
 
 ```ts
 note('g4 e4 c5 ~')
   .s('triangle')
-  .mask('<0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0>')   // only bars 8-11
+  .mask('<0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0>')   // 只在 8-11 小节发声
 ```
 
-Each `<...>` value is **one bar**. Verified event counts for the line above:
+`<...>` 里每个值代表**一小节**。上面这行实测的事件数：
 
 ```
-bars [ 0, 4) ->  0 events
-bars [ 4, 8) ->  0 events
-bars [ 8,12) -> 12 events
-bars [12,16) ->  0 events
+小节 [ 0, 4) ->  0 个事件
+小节 [ 4, 8) ->  0 个事件
+小节 [ 8,12) -> 12 个事件
+小节 [12,16) ->  0 个事件
 ```
 
-Masks can also mutate gain-style parameters, and `mask` composes with effects in
-any order (`...delay().mask()` and `...mask().delay()` both work).
+`mask` 也能配合效果器使用，且顺序无关（`...delay().mask()` 和
+`...mask().delay()` 都正常）。
 
-## Two valid arrangement strategies
+## 两种合法的编排方式
 
-**A. `arrange` with all segments playing** — for continuous variation:
+**A. 所有段都有内容的 `arrange`** —— 适合持续变化：
 
 ```ts
 arrange([
@@ -59,45 +57,45 @@ arrange([
 ])
 ```
 
-Bar counts **must sum to `bars`**. Fewer leaves the tail silent; more triggers
-the `EVENTS_BEYOND_LENGTH` warning.
+各段小节数**必须加起来等于 `bars`**。少了尾巴会静音，多了会触发
+`EVENTS_BEYOND_LENGTH` 警告。
 
-**B. Repeating pattern + `mask`** — for "instrument enters in the chorus":
+**B. 重复 pattern + `mask`** —— 适合「某条轨到副歌才进」：
 
 ```ts
-note('hh*8').mask('<0 0 1 1>')   // silent intro, then plays
+note('hh*8').mask('<0 0 1 1>')   // 前奏静音，之后进入
 ```
 
-Prefer (B) when a track is a loop that switches on and off; prefer (A) when the
-content itself changes.
+轨道是一条循环、只是开关切换时用 B；内容本身在变时用 A。
 
-## Combining `stack` and `mask`
+## `stack` 与 `mask` 配合
 
-Layered parts gate independently:
+分层可以各自独立开关：
 
 ```ts
 stack(
-  note('c2').mask('<0 1 1 1>'),      // bass enters bar 2
-  note('hh*4').mask('<0 0 1 1>'),    // hats enter bar 3
+  note('c2').mask('<0 1 1 1>'),      // 贝斯第 2 小节进
+  note('hh*4').mask('<0 0 1 1>'),    // 踩镲第 3 小节进
 )
 ```
 
-## Verify the form
+## 验证曲式
 
 ```bash
-npx musickit events my-song --track lead --from-bar 0 --to-bar 8    # expect 0
-npx musickit events my-song --track lead --from-bar 8 --to-bar 12   # expect notes
+npx musickit events my-song --track lead --from-bar 0 --to-bar 8    # 应为 0
+npx musickit events my-song --track lead --from-bar 8 --to-bar 12   # 应有音符
 ```
 
-`npx musickit inspect my-song` also reports `firstEventBar` / `lastEventBar` per
-track, which catches a pattern that is silent when it should not be.
+`npx musickit inspect my-song --symbolic` 还会给出每条轨的
+`firstEventBar` / `lastEventBar`，以及全局的 `silentBars` 列表，
+能直接抓出「该响却没响」的问题。
 
-## Common mistakes
+## 常见错误
 
-| Symptom | Cause |
+| 现象 | 原因 |
 | --- | --- |
-| Whole track silent | An `arrange` segment contains a rest — see above |
-| Everything silent after bar N | `arrange` bar counts sum to less than `bars` |
-| `EVENTS_BEYOND_LENGTH` warning | `arrange` counts sum to more than `bars` |
-| Mask blocks the wrong bars | `<...>` gives one value per **bar**, not per beat |
-| Section "changes" but audio does not | Only `defineSection` metadata was edited |
+| 整条轨静音 | `arrange` 里有一段是休止符——见开头警告 |
+| 第 N 小节之后全静音 | `arrange` 各段小节数加起来小于 `bars` |
+| 出现 `EVENTS_BEYOND_LENGTH` | `arrange` 各段加起来超过 `bars` |
+| `mask` 关错了小节 | `<...>` 每个值是**一小节**，不是一拍 |
+| 段落「变了」但声音没变 | 只改了 `defineSection` 元数据，没改 pattern |
