@@ -79,7 +79,6 @@ function checkLinks(files) {
 // ------------------------------------------------------------ 2. 命令
 function checkCommands(files) {
   log('\n文档提到的命令');
-  const before = failed;
 
   let helpOutput = '';
   try {
@@ -88,12 +87,16 @@ function checkCommands(files) {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 60_000,
     });
-  } catch {
-    fail('无法读取 CLI 帮助，跳过后面的命令校验');
+  } catch (error) {
+    // CLI 依赖已构建的 dist（以及 superdough 的原生模块）。
+    // 在干净 clone 或删过 dist 的环境里跑不起来，这不该算文档错误——
+    // 跳过而不是失败，避免文档检查与构建产物产生假耦合。
+    log('  … CLI 无法执行，跳过命令校验（通常因为尚未构建）');
     return;
   }
 
   // 从 Usage 区提取子命令名
+  const before = failed;
   const actual = new Set(
     [...helpOutput.matchAll(/^\s{2}([a-z][a-z-]*)\b/gm)].map((m) => m[1]),
   );

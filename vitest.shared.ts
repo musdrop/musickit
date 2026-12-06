@@ -21,6 +21,10 @@ import { defineConfig } from 'vitest/config';
 const pkg = (name) =>
   fileURLToPath(new URL(`./packages/${name}/src/index.ts`, import.meta.url));
 
+/** Studio 的服务端入口不在 src/index.ts，单独映射。 */
+const studioServer = () =>
+  fileURLToPath(new URL('./packages/studio/server/index.ts', import.meta.url));
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -29,6 +33,9 @@ export default defineConfig({
       '@musickit/audio': pkg('audio'),
       '@musickit/renderer': pkg('renderer'),
       '@musickit/analyzer': pkg('analyzer'),
+      // 顺序重要：更具体的子路径必须排在前面，否则会被前缀匹配吞掉
+      '@musickit/studio/server': studioServer(),
+      '@musickit/studio': studioServer(),
     },
   },
   test: {

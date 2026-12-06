@@ -19,7 +19,9 @@
       "@musickit/audio": ["./packages/audio/src/index.ts"],
       "@musickit/renderer": ["./packages/renderer/src/index.ts"],
       "@musickit/renderer/worker": ["./packages/renderer/src/render-worker.ts"],
-      "@musickit/analyzer": ["./packages/analyzer/src/index.ts"]
+      "@musickit/analyzer": ["./packages/analyzer/src/index.ts"],
+      "@musickit/studio/server": ["./packages/studio/server/index.ts"],
+      "@musickit/studio": ["./packages/studio/server/index.ts"]
     }
   }
 }
