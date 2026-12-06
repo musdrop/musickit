@@ -26,8 +26,8 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Publish order is dependency order — a dependency must publish first. */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli'];
 
+import { ORDER, assertOrderCoversAllPackages } from './package-order.mjs';
 const results = [];
 let failed = false;
 
@@ -42,6 +42,30 @@ function fail(message) {
 
 function pass(message) {
   process.stdout.write(`  ✓ ${message}\n`);
+}
+
+/**
+ * 判断某个 tgz 文件是否属于指定包。
+ *
+ * pnpm pack 的产物文件名规则：
+ *   @musickit/core        -> musickit-core-0.1.0.tgz   （去掉 @ 和 /）
+ *   create-musickit       -> create-musickit-0.1.0.tgz （无 scope，原样）
+ *
+ * 所以不能统一用 `musickit-` 前缀匹配——create-musickit 会漏掉。
+ * 这里从 package.json 的 name 推导真实前缀，避免硬编码。
+ */
+function isTarballFor(file, packageDirName) {
+  if (!file.endsWith('.tgz')) return false;
+  try {
+    const manifest = JSON.parse(
+      readFileSync(join(packagesDir, packageDirName, 'package.json'), 'utf8'),
+    );
+    // @scope/name -> scope-name ; name -> name
+    const expectedPrefix = manifest.name.replace(/^@/, '').replace('/', '-');
+    return file.startsWith(`${expectedPrefix}-`);
+  } catch {
+    return false;
+  }
 }
 
 /** Pack one package and return the tarball path. */
@@ -61,7 +85,7 @@ function pack(name) {
   });
 
   const tarball = readdirSync(cwd).find(
-    (file) => file.startsWith('musickit-') && file.endsWith('.tgz'),
+    (file) => isTarballFor(file, name),
   );
   if (!tarball) throw new Error('pnpm pack produced no tarball');
   return join(cwd, tarball);
@@ -76,8 +100,14 @@ function inspectTarball(tarballPath, name) {
   const manifest = JSON.parse(raw);
 
   // 1. Entry points must not point at TypeScript source.
+  //
+  // Exception: a package that ships plain JavaScript really does publish its
+  // source — `create-musickit` is JS with no build step, so `./src/index.js`
+  // is its final artefact, not an unbuilt file. Only .ts (and .tsx/.mts) are
+  // disqualifying.
   const entry = manifest.main ?? manifest.exports?.['.']?.import ?? '';
-  if (entry.includes('/src/') || entry.endsWith('.ts')) {
+  const pointsAtTypeScript = /\.(ts|tsx|mts|cts)$/.test(entry);
+  if (pointsAtTypeScript) {
     fail(`${name}: main/exports points at TypeScript source (${entry}) — consumers cannot import this`);
   }
 
@@ -122,7 +152,7 @@ function main() {
     const dir = join(packagesDir, name);
     if (!existsSync(dir)) continue;
     for (const file of readdirSync(dir)) {
-      if (file.startsWith('musickit-') && file.endsWith('.tgz')) {
+      if (isTarballFor(file, name)) {
         rmSync(join(dir, file), { force: true });
       }
     }

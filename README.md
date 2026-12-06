@@ -2,7 +2,7 @@
 
 **用代码写音乐。** 一个让 Coding Agent 也能创作、试听和渲染音乐的框架。
 
-[![CI](https://github.com/musickit-dev/musickit/actions/workflows/ci.yml/badge.svg)](https://github.com/musickit-dev/musickit/actions/workflows/ci.yml)
+[![CI](https://github.com/musdrop/musickit/actions/workflows/ci.yml/badge.svg)](https://github.com/musdrop/musickit/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@musickit/cli.svg)](https://www.npmjs.com/package/@musickit/cli)
 [![许可证: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
@@ -180,7 +180,7 @@ npx musickit studio
 ## 开发
 
 ```bash
-git clone https://github.com/musickit-dev/musickit.git
+git clone https://github.com/musdrop/musickit.git
 cd musickit
 pnpm install
 pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
@@ -189,6 +189,7 @@ pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
 - [贡献指南](CONTRIBUTING.md)
 - [本地开发与测试](docs/local-development.md) — 含「怎么测试脚手架产物」
 - [发布流程](docs/releasing.md)
+- [上线清单](docs/go-live.md) — GitHub / npm 账号注册与首次推送
 
 ---
 

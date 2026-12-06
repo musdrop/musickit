@@ -23,8 +23,8 @@ const packagesDir = join(root, 'packages');
 const templatesDir = join(root, 'templates');
 const outDir = join(root, '.release');
 
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'studio', 'cli', 'create-musickit'];
 
+import { ORDER, assertOrderCoversAllPackages } from './package-order.mjs';
 function log(message) {
   process.stdout.write(`${message}\n`);
 }

@@ -25,14 +25,8 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Build order is dependency order. Keep it explicit and readable. */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'studio', 'cli'];
 
-/**
- * Packages that ship JavaScript source directly and need no compile step.
- * They are still valid workspace members, so `build.mjs` must know about them
- * rather than treating them as an ordering mistake.
- */
-const NO_BUILD = new Set(['create-musickit']);
+import { ORDER, NO_BUILD, assertOrderCoversAllPackages } from './package-order.mjs';
 
 function cleanPackage(name) {
   for (const artefact of ['dist', 'tsconfig.build.tsbuildinfo']) {
@@ -80,16 +74,13 @@ function main() {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-  const unknown = known.filter((name) => !ORDER.includes(name) && !NO_BUILD.has(name));
-  if (unknown.length > 0) {
-    throw new Error(
-      `Package(s) ${unknown.join(', ')} are not in the build ORDER list in scripts/build.mjs. ` +
-        'Add them in dependency order, or to NO_BUILD if they ship JS without compiling.',
-    );
-  }
+  // 统一顺序校验：ORDER 必须覆盖 packages/ 下全部包（create-musickit 除外，
+  // 它属于 NO_BUILD 但仍需在 ORDER 里以便发布排序）。
+  assertOrderCoversAllPackages();
 
   for (const name of ORDER) {
-    if (!known.includes(name)) continue;
+    // NO_BUILD 的包直接分发 JS 源码，没有编译步骤，跳过。
+    if (!known.includes(name) || NO_BUILD.has(name)) continue;
     process.stdout.write(`\n▸ @musickit/${name}\n`);
     cleanPackage(name);
     buildPackage(name);

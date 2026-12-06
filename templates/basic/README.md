@@ -1,6 +1,6 @@
 # 项目说明
 
-这是一个用 [MusicKit](https://github.com/musickit-dev/musickit) 创建的音乐项目。
+这是一个用 [MusicKit](https://github.com/musdrop/musickit) 创建的音乐项目。
 
 音乐用 TypeScript 编写，编译成 Render Plan，再渲染成音频。没有图形编曲界面，
 你通过编辑代码来创作音乐。

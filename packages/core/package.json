@@ -31,7 +31,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/musickit-dev/musickit.git",
+    "url": "git+https://github.com/musdrop/musickit.git",
     "directory": "packages/core"
   },
   "scripts": {

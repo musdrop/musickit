@@ -102,6 +102,6 @@ Phase 2（Web Studio）完成。
 - 仅支持固定 BPM 与单一拍号
 - `integratedLufs` 为未加权 RMS 近似值，非 BS.1770 认证测量
 
-[未发布]: https://github.com/musickit-dev/musickit/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/musickit-dev/musickit/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/musickit-dev/musickit/releases/tag/v0.1.0
+[未发布]: https://github.com/musdrop/musickit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/musdrop/musickit/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/musdrop/musickit/releases/tag/v0.1.0

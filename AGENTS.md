@@ -167,11 +167,16 @@ pnpm test          # 只跑这个包
 
 ### 新增包
 
-1. 加入 `scripts/build.mjs` 的 `ORDER`（拓扑顺序）
-2. 加入 `scripts/pack.mjs`、`publish.mjs`、`version.mjs` 的 `ORDER`
+1. **加入 `scripts/package-order.mjs` 的 `ORDER`**（按依赖顺序，
+   被依赖的排在前面）。这是唯一的顺序来源，build / pack / publish /
+   version / release-check 五个脚本都从它读。
+   漏加会立刻报错，不会等到发布才炸。
+2. 若它直接分发 JS 源码无需编译，加入同文件的 `NO_BUILD`
 3. 若被 `@musickit/cli` 依赖，加入 `packages/create-musickit/src/scaffold.js`
    的 `DEFAULT_PACKAGE_NAMES`——否则脚手架装出来的项目会缺依赖
 4. 若被其他包的测试导入，加入 `vitest.shared.ts` 的 alias
+5. 包名要符合 tarball 命名规则：`@scope/name` → `scope-name-<版本>.tgz`，
+   无 scope 的 `name` → `name-<版本>.tgz`。`release-check.mjs` 按此匹配
 
 ---
 
@@ -220,6 +225,7 @@ pnpm pack              # 打包到 .release/
 | 本地开发与脚手架测试 | [docs/local-development.md](docs/local-development.md) |
 | 许可义务 | [docs/licensing.md](docs/licensing.md) |
 | 发布流程 | [docs/releasing.md](docs/releasing.md) |
+| 上线清单（平台注册） | [docs/go-live.md](docs/go-live.md) |
 
 ---
 
