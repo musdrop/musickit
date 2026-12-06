@@ -65,30 +65,32 @@ git remote -v          # 应显示 musdrop/musickit
 
 ## 二、npm 包名
 
-### 2.1 你的选择：暂不发布
+### 2.1 当前状态：暂不发布
 
-你选择了「先不发布，只保持代码可用」。这完全可行：
-用户可以通过 `git clone` + `pnpm install` 使用，或在 monorepo 内链接。
+包还没有发到 npm。用户通过以下方式使用：
 
-### 2.2 但有一个前置问题需要知道
+- `git clone` + `pnpm install`（框架开发者）
+- `create-musickit --tarball`（用本地打包产物生成项目，全链路可用）
 
-`create-musickit` 脚手架生成的项目，`package.json` 里写的是：
+### 2.2 未发布时脚手架的限制
+
+`create-musickit` 生成的项目，`package.json` 里写的是：
 
 ```json
 { "@musickit/core": "0.1.0", "@musickit/strudel": "0.1.0", "@musickit/cli": "0.1.0" }
 ```
 
 这些版本号**只在包真的发布到 npm 之后才能解析**。
-在你发布之前，用脚手架生成的项目 `npm install` 会失败。
+在发布之前，用脚手架生成的项目执行 `npm install` 会失败。
 
-**临时办法**：用 `--tarball` 模式，它会从本地打包产物安装：
+**未发布期间的替代方案**：用 `--tarball` 模式，从本地打包产物安装：
 
 ```bash
 node scripts/pack.mjs --clean
 node packages/create-musickit/bin/create-musickit.js /tmp/my-music --tarball .release
 ```
 
-这样不依赖 npm，全链路仍是通的。`docs/local-development.md` 有完整说明。
+这样不依赖 npm，全链路仍然通。详见 [local-development.md](local-development.md)。
 
 ### 2.3 将来要发布时
 

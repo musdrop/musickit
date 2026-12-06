@@ -5,95 +5,66 @@ description: 在 MusicKit 项目里创作、修改、验证并渲染音乐（Typ
 
 # MusicKit
 
-这个项目里的音乐是**会编译成 Render Plan、再变成音频的 TypeScript 源码**。
-你修改代码，然后用命令验证。没有图形界面要操作，也没有 AI 服务要调用。
+音乐是**会编译成 Render Plan、再变成音频的 TypeScript 源码**。
+你修改代码，然后用命令验证。没有图形界面要操作。
 
-## 不可违反的规则
+这个 Skill 讲**方法**：怎么写、怎么验、哪些坑会静默地骗过你。
+API 的完整字段在 `references/`，不在这里。
 
-- **音乐源码是唯一事实来源。** 绝不编辑 `out/` 或 `.musickit/cache/`，
-  它们都是派生产物。
-- **一个 Strudel cycle = 一个小节。** 代码和 CLI 里小节索引从 0 开始；
-  只有 Studio 显示从 1 开始。区间是左闭右开 `[from, to)`。
-- 每个作品都必须声明 `bars`，没有开放式时长。
-- **没有跑完验证流程，就不能说做完了。**
+## 核心循环
 
-## 验证流程（每次都做）
+```
+写/改代码 → check（能解析吗）→ inspect（事件对吗）→ render（有声音吗）→ analyze（削波吗）
+```
+
+**没有跑完这个循环，就不能说做完了。**
 
 ```bash
-npx musickit check                 # 1. 能解析、能校验吗
-npx musickit inspect <id>          # 2. 每条轨的事件数对得上吗
-npx musickit events <id> --track <t> --from-bar N --to-bar M
-npx musickit render <id> --stems   # 3. 能出音频吗
-npx musickit analyze out/<id>.wav  # 4. 削波了吗？是静音吗？
+npx musickit check
+npx musickit inspect <id>
+npx musickit render <id> --stems
+npx musickit analyze out/<id>.wav
 ```
 
-第 2 步抓最常见的失败：某条轨静默了却**不报错**，事件数为 0。
-第 4 步抓第二常见的：和弦轨削波。
+前两步抓「静默失败」，后两步抓「音频问题」。详见 [workflow.md](references/workflow.md)。
 
-## 写一个作品
+## 三条铁律
 
-```ts
-import { defineComposition, defineSection, defineTrack } from '@musickit/core';
-import { note, s, strudelPattern } from '@musickit/strudel';
+1. **音乐源码是唯一事实来源。** 不编辑 `out/`、`.musickit/cache/`。
+2. **一个 Strudel cycle = 一个小节。** 代码与 CLI 里小节从 0 开始，
+   只有 Studio 显示从 1 开始。区间左闭右开 `[from, to)`。
+3. **每个作品必须声明 `bars`。** 没有开放式时长。
 
-export default defineComposition({
-  id: 'my-song', title: '我的歌',
-  bpm: 96, timeSignature: { numerator: 4, denominator: 4 },
-  bars: 16, seed: 42,
-  sections: [defineSection({ id: 'intro', name: '前奏', startBar: 0, bars: 4 })],
-  tracks: [
-    defineTrack({
-      id: 'bass', name: '贝斯', type: 'instrument', gainDb: -6,
-      pattern: strudelPattern(note('c2 ~ g2 ~').s('triangle').lpf(600)),
-    }),
-  ],
-});
-```
+## 会静默骗过你的四件事
 
-`sections` 只是**元数据**——它不会改变任何音符。要让曲式真正听得出区别，
-用 Strudel 的 `arrange([小节数, pattern, ...])` 按轨编排。
+这四条的共同点是：**不报错，只是结果不对**。所以必须靠命令验证，不能靠读代码。
 
-## 会真的坑到你的混音规则
+| 陷阱 | 症状 | 正确做法 |
+| --- | --- | --- |
+| `withSeed(42, pat)` | 整条轨 0 事件 | 用我们的封装，或 `.seed(42)` |
+| `arrange` 里有 `s('~')` | 整条轨全静音 | 用 `.mask('<0 0 1 1>')` 开关段落 |
+| `gainDb` 与 `.gain()` 相乘 | 电平不是预期的 | 渲染分轨后 `analyze` 测量 |
+| 三音和弦 ≈ +9.5 dB | 混音削波 | 和弦轨的 `gainDb` 要低得多 |
 
-- `gainDb` 会和 pattern 里的 `.gain()` **相乘**。
-- 三音和弦的峰值比单音高约 **9.5 dB**。
-- 别靠猜。渲染分轨并测量：
+细节：[references/pitfalls.md](references/pitfalls.md)
+
+## 不要猜，要查
 
 ```bash
-npx musickit render my-song --stems
-npx musickit analyze out/stems/piano.wav --json
+npx musickit instruments    # 有哪些音色可用
+npx musickit samples        # 有哪些本地采样（空是正常的）
 ```
 
-每条轨峰值落在 −10 到 −20 dBFS 之间，混音留 2–3 dB 余量。
-混音削波时，降**最响的那条轨**，不要把所有轨一起降。
-
-## 可用音色
-
-`musickit instruments` 会列出当前全部可用音色。常规的是：
-合成器 `triangle`、`sine`、`sawtooth`、`square`；
-噪声 `white`、`pink`、`brown`。
-
-**没有捆绑鼓组采样**——要么用合成器做鼓，要么把 wav 放进 `public/samples/`
-再注册。不要臆造采样名。
-
-## 已知陷阱
-
-| 现象 | 原因 |
-| --- | --- |
-| 某轨 0 事件 | pattern 写错；`withSeed(42, pat)` 传了数字而不是函数（用我们的封装或 `.seed(42)`）；`arrange` 各段小节数加起来不够 |
-| 混音削波 | 和弦轨用了单音轨的 gain——降它的 `gainDb` |
-| 尾奏没声音 | `arrange` 各段小节数加起来小于 `bars` |
-| 出现 `EVENTS_BEYOND_LENGTH` | `arrange` 各段加起来超过 `bars` |
-| 两次渲染 WAV 哈希不同 | 正常。用了 `.room()`/`.delay()` 时混响是随机生成的。比较容差，不要比较哈希 |
-
-## 修改一首已有的曲子
-
-只改涉及到的轨道和段落。`id`、`bpm`、`bars` 和无关轨道保持不动。
-跑完验证流程，并对比改动前后的事件数。
+**不要臆造音色名或采样名**——它们不会报错，只会没有声音。
 
 ## 参考
 
-- [composition-api.md](references/composition-api.md) — 每个字段、校验规则、诊断码
-- [strudel-patterns.md](references/strudel-patterns.md) — mini-notation、音色、种子化随机
-- [arrangement.md](references/arrangement.md) — 段落与 `arrange`、常见曲式 bug
-- [cli.md](references/cli.md) — 全部命令、JSON 结构、错误类型
+| 文档 | 内容 |
+| --- | --- |
+| [references/workflow.md](references/workflow.md) | 验证循环、新增与修改的完整流程 |
+| [references/composition-api.md](references/composition-api.md) | 全部字段、校验规则、诊断码 |
+| [references/strudel-patterns.md](references/strudel-patterns.md) | mini-notation、音色、随机 |
+| [references/arrangement.md](references/arrangement.md) | 段落、`arrange`、`mask` |
+| [references/mixing.md](references/mixing.md) | 电平、和弦补偿、目标峰值 |
+| [references/pitfalls.md](references/pitfalls.md) | 全部已知陷阱与排查顺序 |
+| [references/cli.md](references/cli.md) | 命令、JSON 结构、错误类型 |

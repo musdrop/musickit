@@ -1,54 +1,15 @@
-# 曲式编排：让段落真正听起来不一样
+# 曲式编排
 
-`defineSection` 是**元数据**。它画标尺、记录意图，不改变任何轨道。
-要让一条轨在不同段落播放不同内容，有两个机制。
+`defineSection` 是**元数据**——它画时间轴标尺、记录意图，不改变任何音符。
+要让段落真正听起来不同，得改 pattern。
 
-## 严重警告：`arrange` 里有休止符会静音整条轨
+> 踩坑警告：**`arrange` 里有任何休止符会让整条轨静音**。
+> 这是最容易中的陷阱，详见 [pitfalls.md](pitfalls.md#2-arrange-里有休止符--整条轨静默)。
+> 本文假定你已经知道这一条。
 
-这是本技术栈最反直觉的行为，实测于 Strudel 1.3.0：
+## 两种编排方式
 
-```ts
-arrange([8, s('~'), 4, note('c5 e5'), 4, s('~')])
-// ↑ 查询任何小节都返回零事件，包括第 8-11 小节
-```
-
-只要有一段是 `s('~')` 或 `silence`，**整个** pattern 返回零事件。
-它不报错，整条轨就是没声音。
-
-| Pattern | 16 小节内每小节的事件数 |
-| --- | --- |
-| `arrange([8, s('~'), 4, note(...), 4, s('~')])` | `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]` |
-| `arrange([8, silence, 8, note(...)])` | `[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]` |
-| `arrange([4, note(...), 12, note(...)])` | 每小节都有 |
-
-**结论：`arrange` 的每一段都必须是真有内容的 pattern。** 只有在这种前提下
-它才是安全的。
-
-## 用 `.mask()` 做段落开关
-
-`mask` 接受一个逐小节 0/1 的模式，可靠地静音 0 的小节：
-
-```ts
-note('g4 e4 c5 ~')
-  .s('triangle')
-  .mask('<0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0>')   // 只在 8-11 小节发声
-```
-
-`<...>` 里每个值代表**一小节**。上面这行实测的事件数：
-
-```
-小节 [ 0, 4) ->  0 个事件
-小节 [ 4, 8) ->  0 个事件
-小节 [ 8,12) -> 12 个事件
-小节 [12,16) ->  0 个事件
-```
-
-`mask` 也能配合效果器使用，且顺序无关（`...delay().mask()` 和
-`...mask().delay()` 都正常）。
-
-## 两种合法的编排方式
-
-**A. 所有段都有内容的 `arrange`** —— 适合持续变化：
+### A. `arrange` —— 内容本身在变
 
 ```ts
 arrange([
@@ -57,18 +18,22 @@ arrange([
 ])
 ```
 
-各段小节数**必须加起来等于 `bars`**。少了尾巴会静音，多了会触发
-`EVENTS_BEYOND_LENGTH` 警告。
+各段小节数**必须加起来等于 `bars`**。少了尾巴静音，多了触发
+`EVENTS_BEYOND_LENGTH`。
 
-**B. 重复 pattern + `mask`** —— 适合「某条轨到副歌才进」：
+**前提：每一段都必须真有内容。** 不能放 `s('~')`。
+
+### B. `mask` —— 同一条循环开关
 
 ```ts
-note('hh*8').mask('<0 0 1 1>')   // 前奏静音，之后进入
+note('hh*8').mask('<0 0 1 1>')     // 前两小节静音，后两小节进
 ```
+
+`<...>` 里每个值代表**一小节**。
 
 轨道是一条循环、只是开关切换时用 B；内容本身在变时用 A。
 
-## `stack` 与 `mask` 配合
+## 组合使用
 
 分层可以各自独立开关：
 
@@ -79,23 +44,47 @@ stack(
 )
 ```
 
+同一条轨上 `arrange` 与 `mask` 也能叠加：用 `arrange` 切换内容，
+再用 `mask` 控制整体进出。
+
+## 常见的曲式写法
+
+| 需求 | 做法 |
+| --- | --- |
+| 前奏只有铺底 | 其余轨 `.mask('<0 0 1 1 ...>')` |
+| 主歌/副歌鼓组不同 | `arrange` 两段，各有自己的鼓 pattern |
+| 副歌加主旋律 | 旋律轨 `mask` 只在副歌为 1 |
+| 尾奏渐出 | `arrange` 最后一段用更稀疏的 pattern |
+| 某轨只在高潮出现 | `mask` + 更低的 `gainDb` |
+
 ## 验证曲式
 
 ```bash
-npx musickit events my-song --track lead --from-bar 0 --to-bar 8    # 应为 0
-npx musickit events my-song --track lead --from-bar 8 --to-bar 12   # 应有音符
+# 该静音的地方确实是 0
+npx musickit events my-song --track lead --from-bar 0 --to-bar 8
+
+# 该出声的地方确实有音符
+npx musickit events my-song --track lead --from-bar 8 --to-bar 12
+
+# 全局看：哪几小节完全没声音
+npx musickit inspect my-song --symbolic
 ```
 
-`npx musickit inspect my-song --symbolic` 还会给出每条轨的
-`firstEventBar` / `lastEventBar`，以及全局的 `silentBars` 列表，
-能直接抓出「该响却没响」的问题。
+`--symbolic` 的 `silentBars` 是最快的排查入口。
+如果列表里有不该空的小节，通常是 `arrange` 小节数不够，或 `mask` 写错位。
 
-## 常见错误
+## 结构建议
 
-| 现象 | 原因 |
-| --- | --- |
-| 整条轨静音 | `arrange` 里有一段是休止符——见开头警告 |
-| 第 N 小节之后全静音 | `arrange` 各段小节数加起来小于 `bars` |
-| 出现 `EVENTS_BEYOND_LENGTH` | `arrange` 各段加起来超过 `bars` |
-| `mask` 关错了小节 | `<...>` 每个值是**一小节**，不是一拍 |
-| 段落「变了」但声音没变 | 只改了 `defineSection` 元数据，没改 pattern |
+`defineSection` 虽然不改变音乐，但值得认真写：
+
+```ts
+sections: [
+  defineSection({ id: 'intro', name: '前奏', startBar: 0,  bars: 4  }),
+  defineSection({ id: 'verse', name: '主歌', startBar: 4,  bars: 8  }),
+  defineSection({ id: 'chorus', name: '副歌', startBar: 12, bars: 8 }),
+  defineSection({ id: 'outro', name: '尾奏', startBar: 20, bars: 4  }),
+]
+```
+
+它让 Studio 的时间轴有标尺，也让 `bar` 数字和你的音乐直觉对得上。
+合并段落时会一眼看出哪里的 `startBar` 算错了。

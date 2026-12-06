@@ -159,21 +159,21 @@ npx musickit studio
 
 ## 设计上几个反直觉的点
 
-这些都来自实际测量，不是猜的：
+这些来自实测，不是猜的。**每条都会静默地骗过你**，完整说明在链接里。
 
-- **渲染直接在 Node 里跑，不需要无头浏览器。** `node-web-audio-api` 加上
-  很小的 `window`/`document` 兼容层，就能让 superdough 走 `OfflineAudioContext`。
-- **一个进程只能渲染一次。** superdough 按 AudioContext 缓存效果器节点，
-  所以每次渲染（混音或分轨）都在独立 worker 里跑。这是硬约束，不是优化选择。
-- **Strudel 的 `withSeed(n, pat)` 要传函数。** 传数字会静默产生空 pattern。
-- **`arrange` 里不能有休止符。** 一段 `s('~')` 会让整个 pattern 返回零事件，
-  要用 `.mask()`。
-- **`gainDb` 会和 pattern 的 `.gain()` 相乘。** 三音和弦比单音峰值高约 9.5 dB。
-- **渲染出的 WAV 不保证逐字节可复现**（superdough 的混响脉冲响应用了
-  `Math.random()`），但 Render Plan 是完全确定的。
+| 反直觉 | 后果 |
+| --- | --- |
+| 渲染直接在 Node 跑，不需要浏览器 | 这是好事：更快、更确定、无 Playwright 依赖 |
+| **一个进程只能渲染一次** | superdough 按 AudioContext 缓存节点，分轨必须每次开新进程 |
+| **`withSeed(n, pat)` 要传函数** | 传数字会静默产生空 pattern |
+| **`arrange` 里不能有休止符** | 一段 `s('~')` 让整个 pattern 返回零事件 |
+| **`gainDb` 与 `.gain()` 相乘** | 三音和弦比单音峰值高约 9.5 dB |
+| **WAV 不逐字节可复现** | 混响 IR 用 `Math.random()`；但 Render Plan 完全确定 |
 
-细节见 [混音说明](docs/mixing.md)、[可复现性](docs/reproducibility.md)、
-[Phase 0 验证报告](docs/phase-0-validation.md)。
+展开说明：[陷阱清单](skills/musickit/references/pitfalls.md) ·
+[混音](skills/musickit/references/mixing.md) ·
+[可复现性](docs/reproducibility.md) ·
+[Phase 0 验证](docs/phase-0-validation.md)
 
 ---
 
@@ -183,13 +183,17 @@ npx musickit studio
 git clone https://github.com/musdrop/musickit.git
 cd musickit
 pnpm install
-pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
+pnpm verify      # typecheck → 测试 → 文档检查 → 构建 → 渲染冒烟 → 脚手架端到端
 ```
 
-- [贡献指南](CONTRIBUTING.md)
-- [本地开发与测试](docs/local-development.md) — 含「怎么测试脚手架产物」
-- [发布流程](docs/releasing.md)
-- [上线清单](docs/go-live.md) — GitHub / npm 账号注册与首次推送
+| 我想 | 看 |
+| --- | --- |
+| 了解代码怎么组织、哪些坑不能踩 | [AGENTS.md](AGENTS.md) |
+| 贡献代码的流程与约定 | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 在本地测试脚手架产物 | [docs/local-development.md](docs/local-development.md) |
+| 发布到 npm | [docs/releasing.md](docs/releasing.md) |
+| 首次推送仓库 / 注册 npm | [docs/go-live.md](docs/go-live.md) |
+| 全部文档索引 | [docs/README.md](docs/README.md) |
 
 ---
 

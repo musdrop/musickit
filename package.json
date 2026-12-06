@@ -8,16 +8,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "clean": "pnpm -r --filter \"./packages/**\" run clean && node -e \"require('node:fs').rmSync('*.tsbuildinfo',{force:true})\"",
+    "verify": "node scripts/verify.mjs",
+    "verify:fast": "node scripts/verify.mjs --fast",
     "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
     "test": "pnpm -r --filter \"./packages/**\" test",
     "test:watch": "pnpm -r --parallel --filter \"./packages/**\" test --watch",
-    "verify": "node scripts/verify.mjs",
-    "release:check": "node scripts/release-check.mjs",
-    "scaffold:check": "node scripts/scaffold-check.mjs",
+    "build": "node scripts/build.mjs",
+    "clean": "pnpm -r --filter \"./packages/**\" run clean && node -e \"require('node:fs').rmSync('*.tsbuildinfo',{force:true})\"",
+    "check:docs": "node scripts/check-docs.mjs",
     "pack": "node scripts/pack.mjs",
-    "version:packages": "node scripts/version.mjs"
+    "release:check": "node scripts/release-check.mjs",
+    "release:dry-run": "node scripts/publish.mjs --dry-run",
+    "release": "node scripts/publish.mjs",
+    "version:packages": "node scripts/version.mjs",
+    "scaffold:check": "node scripts/scaffold-check.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
