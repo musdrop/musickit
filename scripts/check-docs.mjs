@@ -144,6 +144,37 @@ function checkStale(files) {
   if (failed === before) pass('未发现过期表述');
 }
 
+// ------------------------------------------------------ 3b. 文档语气
+function checkTone(files) {
+  log('\n文档语气');
+
+  // 仓库文档描述系统状态，不记录对话过程。
+  // 这类措辞通常意味着把与用户的交互记录直接搬进了文档。
+  const CONVERSATIONAL = [
+    [/你(可以|需要|应该|选择|可能|会看到|真正想问)/, '第二人称指示，改为陈述句'],
+    [/我们(之前|曾经|这次|已经|现在)/, '第一人称叙述过程，改为描述系统状态'],
+    [/建议你|推荐你|让我|接下来我会/, '对话式措辞'],
+    [/本次|这次(改|做|加)了/, '记录单次操作，改为描述最终状态'],
+    [/(已经|此前|之前)全部改为/, '记录变更过程，删除或改为当前事实'],
+  ];
+
+  const before = failed;
+  for (const file of files) {
+    // 面向用户项目的模板与 skill 文档允许使用第二人称
+    const rel = relative(root, file).replaceAll('\\', '/');
+    if (rel.startsWith('templates/') || rel.startsWith('skills/')) continue;
+
+    const content = readFileSync(file, 'utf8');
+    for (const [pattern, reason] of CONVERSATIONAL) {
+      const match = content.match(pattern);
+      if (match) {
+        fail(`${rel}: "${match[0]}" — ${reason}`);
+      }
+    }
+  }
+  if (failed === before) pass('未发现对话式措辞');
+}
+
 // ---------------------------------------------------------- 4. 索引
 function checkIndex(files) {
   log('\ndocs 索引');
@@ -205,6 +236,7 @@ log(`扫描 ${files.length} 个 markdown 文件\n`);
 checkLinks(files);
 checkCommands(files);
 checkStale(files);
+checkTone(files);
 checkIndex(files);
 checkSkillReferences();
 

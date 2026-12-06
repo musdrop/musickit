@@ -122,15 +122,13 @@ execFile(process.execPath, ['--input-type=module', '--eval', script], { cwd: roo
 
 ## 已知限制
 
-- **切换作品需要重新渲染**，约 2–5 秒。多作品项目的首次切换会明显变慢。
-  按 revision 缓存后，同一作品的二次切换是瞬时的。
-- **音频缓存目录** `.musickit/cache/` 会随改动累积。可以随时删除，属于派生
-  产物。
-- **还没有波形显示**：`server/project.ts` 里的 `waveformFor()` 已经实现，
-  但界面还没接。这是下一步。
-- **没有拖拽编辑**，按设计如此（规格 §1.3 明确不做 GUI 编曲）。
-- 前端测试目前只覆盖纯逻辑（试听状态）。DOM 交互测试需要 jsdom 或
-  Playwright，尚未接入。
+| 限制 | 说明 |
+| --- | --- |
+| 切换作品需重新渲染 | 约 2–5 秒。按 revision 缓存后，同作品的二次切换为瞬时 |
+| 缓存目录持续增长 | `.musickit/cache/` 随改动累积，属派生产物，可随时删除 |
+| 无波形显示 | `server/project.ts` 的 `waveformFor()` 已实现，前端尚未接入 |
+| 无拖拽编辑 | 设计如此，规格 §1.3 排除 GUI 编曲 |
+| 前端测试覆盖有限 | 仅覆盖试听状态等纯逻辑；DOM 交互测试需引入 jsdom 或 Playwright |
 
 ---
 

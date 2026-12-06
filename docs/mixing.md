@@ -1,19 +1,18 @@
-# 混音实现说明
+# 混音实现
 
-> 面向框架开发者。**用户视角的混音指南在
-> [../skills/musickit/references/mixing.md](../skills/musickit/references/mixing.md)**，
-> 那里有电平和弦、目标峰值表。本文只讲实现层面的决策。
+面向框架开发者。用户视角的混音指南见
+[skills/musickit/references/mixing.md](../skills/musickit/references/mixing.md)。
 
 ## 增益链
 
 ```
 pattern .gain()  ─┐
-                  ├─→ 相乘 ─→ MusicEvent.gain ─→ superdough 的 gain 参数
+                  ├─→ 相乘 ─→ MusicEvent.gain ─→ superdough gain 参数
 track.gainDb     ─┘
 ```
 
-计算在 `packages/strudel/src/compile.ts` 的 `compileComposition()` 里完成，
-结果写进 `MusicEvent.gain`（线性值）。渲染器不再重新读项目配置：
+计算位于 `packages/strudel/src/compile.ts` 的 `compileComposition()`，
+结果写入 `MusicEvent.gain` 的线性值。渲染器不重新读取项目配置：
 
 ```ts
 const trackGain = track.gainDb !== undefined ? dbToGain(track.gainDb) : 1;
@@ -21,53 +20,55 @@ const patternGain = typeof value['gain'] === 'number' ? value['gain'] : 1;
 const gain = trackGain * patternGain;
 ```
 
-## 曾经的一个 bug
+## 增益必须始终生效
 
-早期实现是：
+`gainDb` 与 pattern 的 `.gain()` 是独立维度：前者是混音决策，
+后者是音乐表达。任一未设置时应取单位值，而不是让另一个失效。
+
+错误实现是仅在 pattern 设置 `.gain()` 时才应用 `gainDb`：
 
 ```ts
+// 错误：未设 .gain() 的轨道会忽略 gainDb
 const gain = typeof value['gain'] === 'number'
-  ? value['gain'] * dbToGain(track.gainDb)   // ← 只有 pattern 有 gain 时才乘
+  ? value['gain'] * dbToGain(track.gainDb)
   : undefined;
 ```
 
-pattern 没写 `.gain()` 时 `gainDb` 被完全忽略。后果是「调 `gainDb` 没反应」，
-而且唯一能让轨道有音量的方式是加一个多余的 `.gain()`。
+后果是 `gainDb` 对多数轨道无效，唯一能调整音量的方式是添加多余的
+`.gain()`。该行为在混音阶段表现为整体电平失控：所有轨道按默认增益叠加，
+输出削波。
 
-第一次真实混音因此在 0 dBFS 削波、679 个削波样本——因为所有轨都按 pattern
-默认增益 1 在响。
+相关回归测试位于 `packages/strudel/test/compile.test.ts`：
 
-修复后加了回归测试（`packages/strudel/test/compile.test.ts`）：
+- `applies track gain even when the pattern sets no gain`
+- `defaults to unity gain when neither track nor pattern set it`
 
-```
-'applies track gain even when the pattern sets no gain'
-'defaults to unity gain when neither track nor pattern set it'
-```
+## 不使用总线限制器
 
-## 为什么没有总线限制器
+当前实现不包含 master limiter，理由：
 
-当前版本不做 master limiter，理由是：
+**掩盖编曲错误。** 限制器将削波转换为失真，用户听到的是"响但糊"，
+无法定位问题。当前行为直接削波并由 `analyze` 报告，迫使修正根因。
 
-1. **它会掩盖编曲错误。** 限制器把削波变成「响但糊」，用户听不出问题在哪。
-   现在的行为是直接削波，`analyze` 报出来，用户被迫去修根因。
-2. **分轨与混音的一致性。** 有总线限制器后，`sum(stems)` 与 mix 的差异会更大，
-   而规格 §10.6 要求区分「独立分轨」与「经过总线处理的最终混音」。
+**破坏分轨与混音的一致性。** 加入总线限制后，`sum(stems)` 与混音的差异
+进一步扩大。规格 §10.6 要求区分独立分轨与经过总线处理的最终混音。
 
-如果将来加，需要同时提供「关掉限制器」的选项，否则回归测试无法比较。
+若将来引入，需同时提供禁用选项，否则回归测试无法比较电平。
 
 ## 分轨与混音的关系
 
-`filterPlanToTracks()` 从同一个 RenderPlan 里筛出单轨事件，
-所以分轨用的是**和混音完全相同的事件数据**，只是少了其他轨。
+`filterPlanToTracks()` 从同一 RenderPlan 筛选单轨事件，分轨使用与混音
+完全相同的事件数据。
 
-但要注意：
+需要注意：
 
-- 分轨**保留** `tailSeconds`，否则混响会被截断
-- 分轨**不含**跨轨处理（侧链、共享混响总线）
-- 各轨峰值之和会超过混音峰值，因为峰值不在同一时刻出现
+- 分轨保留 `tailSeconds`，否则混响被截断
+- 分轨不包含跨轨处理（侧链、共享混响总线）
+- 各轨峰值之和超过混音峰值，因为峰值不在同一时刻出现
 
 ## 相关
 
 - 用户侧指南：[skills/musickit/references/mixing.md](../skills/musickit/references/mixing.md)
-- 增益工具：`packages/core/src/pattern.ts` 的 `dbToGain()` / `gainToDb()`
+- 增益工具：`packages/core/src/pattern.ts` 的 `dbToGain()`、`gainToDb()`
 - 音频分析：`packages/analyzer/src/audio.ts`
+

@@ -1,93 +1,112 @@
 # 发布
 
-MusicKit 发布 8 个互相依赖的包，版本统一。部分发布或格式错误的发布
-比不发布更糟，所以流程是脚本化并经过验证的，不靠记忆。
+MusicKit 包含 8 个互相依赖的包，共用同一版本号。部分发布或版本不匹配
+比不发布造成的问题更严重，因此流程由脚本强制执行。
 
 ## 一次性配置
 
-1. 在 npm 上创建 `musickit` 组织（或修改所有 `packages/*/package.json` 的 scope）。
+1. 在 npm 创建 `musickit` 组织，或修改全部 `packages/*/package.json` 中的 scope。
 2. 创建 npm automation token，添加为仓库密钥 `NPM_TOKEN`。
 
-## 发布清单
+## 发布步骤
 
 ```bash
-# 0. 干净的工作树，且与 main 同步
-git status --porcelain      # 必须为空
+# 0. 工作树必须干净且与 main 同步
+git status --porcelain          # 输出为空
 git pull
 
 # 1. 全量验证
 pnpm verify
 
-# 2. 所有包一起升版（共用一个版本号）
-node scripts/version.mjs 0.2.0      # 或 patch | minor | major
+# 2. 全部包升版
+node scripts/version.mjs 0.2.0  # 或 patch | minor | major
 
-# 3. 证明 tarball 装得上
+# 3. 验证 tarball 可安装
 node scripts/release-check.mjs
 
-# 4. 演练发布
+# 4. 演练
 node scripts/publish.mjs --dry-run
 
 # 5. 正式发布
-node scripts/publish.mjs --otp 123456
+node scripts/publish.mjs --otp <验证码>
 
 # 6. 打标签
 git tag v0.2.0 && git push --tags
 ```
 
-或在 GitHub Actions 里跑 **Release** workflow，它会以
-`NPM_CONFIG_PROVENANCE=true` 执行 1–5 并创建标签。除非同时取消 dry run
-并在确认框里输入 `publish`，否则它会拒绝真正上传。
+也可通过 GitHub Actions 的 **Release** workflow 执行步骤 1–5。
+该 workflow 设置 `NPM_CONFIG_PROVENANCE=true` 并创建标签；
+需要同时取消 dry run 并在确认字段输入 `publish` 才会真正上传。
 
-## 为什么用脚本，而不是显而易见的命令
+## 约束与原因
 
-**必须用 `pnpm publish`，不能用 `npm publish`。** 只有 pnpm 会把
-`workspace:*` 依赖重写成具体版本号。npm 打出的 tarball 保留 `workspace:*`，
-从 registry 装会失败。这一点是 `release-check.mjs` 在开发中发现的，
-不是推理出来的。
+### 必须使用 `pnpm publish`
 
-**按依赖顺序发布。** `core → strudel → audio → analyzer → renderer → studio →
-cli → create-musickit`。用户安装 `@musickit/cli` 时，其余包按版本范围解析，
-所以依赖必须先存在。
+只有 pnpm 会将 `workspace:*` 依赖重写为具体版本号。`npm publish`
+产出的 tarball 保留 `workspace:*`，从 registry 安装时解析失败。
 
-**上传前验证，不是上传后。** `release-check.mjs` 会打包每个包，把 tarball 装进
-一个工作区之外的临时项目，逐个 import，再运行 `musickit` 可执行文件。
-它能抓出：
+`scripts/release-check.mjs` 对这一点有强制检查。
 
-- `main`/`exports` 指向被 `files` 排除的文件
-- 误发布 TypeScript 源码而不是编译产物
-- 残留的 `workspace:*`
-- tarball 里缺少声明的入口文件
+### 发布顺序
 
-**绝不在脏工作树上发布。** 除非设置了 `MUSICKIT_ALLOW_DIRTY=1`，脚本会拒绝。
+```
+core → strudel → audio → analyzer → renderer → studio → cli → create-musickit
+```
+
+用户安装 `@musickit/cli` 时，其余包按版本范围解析，依赖必须已存在于 registry。
+顺序定义在 `scripts/package-order.mjs`，所有构建与发布脚本共用该来源。
+
+### 上传前验证
+
+`release-check.mjs` 执行以下检查：
+
+1. 打包全部包
+2. 将 tarball 安装到工作区之外的临时项目
+3. 逐个 `import`
+4. 运行 `musickit` 可执行文件
+
+可发现的发布缺陷：
+
+| 缺陷 | 检测方式 |
+| --- | --- |
+| `main`/`exports` 指向被 `files` 排除的文件 | 检查 tarball 内是否包含声明的入口 |
+| 发布 TypeScript 源码而非编译产物 | 入口以 `.ts`/`.tsx` 结尾 |
+| 残留 `workspace:*` | 检查 tarball 内的 manifest |
+| 依赖无法安装 | 在干净目录执行 `npm install` |
+
+### 禁止从脏工作树发布
+
+除设置 `MUSICKIT_ALLOW_DIRTY=1` 外，脚本拒绝执行。
 tarball 必须对应一个提交。
 
-## 发布之后
+## 发布后验证
+
+在仓库以外的目录执行：
 
 ```bash
-# 在与仓库无关的目录里
 mkdir /tmp/mk-check && cd /tmp/mk-check
 npm init -y
 npm i @musickit/cli
 npx musickit doctor
 ```
 
-然后从标签创建 GitHub Release。
+通过后基于标签创建 GitHub Release。
 
-## 出问题时
+## 异常处理
 
-npm 不允许重发同一版本。发布坏了时：
+npm 不允许重复发布同一版本。发布出现问题时的处理顺序：
 
-1. 决定是**废弃**（`npm deprecate`）还是**撤回**。优先选废弃——
-   撤回会破坏已有依赖者。
-2. 发布修复补丁：`node scripts/version.mjs patch`。
-3. 如果只有部分包发出去了，它们就处在一个其他包没有的版本上。
-   用补丁版本向前修复，不要试图发布一个不匹配的集合——
-   `publish.mjs` 拒绝版本不一致，正是为了防止这一点静默发生。
+1. **优先废弃而非撤回。** `npm deprecate` 保留可安装性；
+   撤回会破坏已有依赖。
+2. 发布修复版本：`node scripts/version.mjs patch`。
+3. 若仅部分包发布成功，它们处于与其他包不一致的版本。
+   应发布补丁版本向前修复，不要尝试补发不一致的集合。
+   `publish.mjs` 拒绝版本不一致的发布，正是为了防止该情况静默发生。
 
 ## 版本策略
 
-所有包共用一个版本号，内部依赖锁定到精确版本而不是范围。这用一点冗余换来
-可预测性：用户装 `@musickit/cli@0.2.0`，拿到的就是被测过的
-`@musickit/core@0.2.0`。
+所有包共用同一版本号，内部依赖锁定到精确版本而非范围。
+用户安装 `@musickit/cli@0.2.0` 时，获得的 `@musickit/core` 即 `0.2.0`，
+与测试环境一致。
 
-`1.0.0` 之前，minor 版本可能包含破坏性变更；patch 版本不应该。
+`1.0.0` 之前的 minor 版本可能包含破坏性变更，patch 版本不应包含。

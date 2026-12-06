@@ -1,105 +1,63 @@
 # 文档索引
 
-MusicKit 的文档分两层：**仓库开发**用 `docs/`，**用户写音乐**用
-`skills/musickit/`。
+MusicKit 文档分两层：`docs/` 面向框架开发，`skills/musickit/` 面向音乐创作。
 
----
+## 文档职责
 
-## 我要…
-
-### 第一次跑起来
-
-| 我想 | 看 |
-| --- | --- |
-| 了解这个项目是做什么的 | [../README.md](../README.md) |
-| 快速跑一个示例 | [../README.md](../README.md)「快速开始」 |
-| 知道代码怎么组织 | [../AGENTS.md](../AGENTS.md)「仓库结构」 |
-
-### 使用 MusicKit 做音乐
-
-| 我想 | 看 |
-| --- | --- |
-| 学会写一个作品 | [../skills/musickit/SKILL.md](../skills/musickit/SKILL.md) |
-| 知道怎么验证改动 | [workflow.md](../skills/musickit/references/workflow.md) |
-| 查 API 的每个字段 | [composition-api.md](../skills/musickit/references/composition-api.md) |
-| 查 Strudel 语法与音色 | [strudel-patterns.md](../skills/musickit/references/strudel-patterns.md) |
-| 让段落真正听起来不同 | [arrangement.md](../skills/musickit/references/arrangement.md) |
-| 调音量、修削波 | [mixing.md](../skills/musickit/references/mixing.md) |
-| 排查「没声音」这类问题 | [pitfalls.md](../skills/musickit/references/pitfalls.md) |
-| 查命令的 JSON 输出格式 | [cli.md](../skills/musickit/references/cli.md) |
-| 在浏览器里看和听 | [studio.md](studio.md) |
-
-### 开发 MusicKit
-
-| 我想 | 看 |
-| --- | --- |
-| 跑通验证、知道哪些坑不能踩 | [../AGENTS.md](../AGENTS.md) |
-| 在本地测试脚手架产物 | [local-development.md](local-development.md) |
-| 改混音相关的代码 | [mixing.md](mixing.md) |
-| 写回归测试 | [reproducibility.md](reproducibility.md) |
-| 改 Studio | [studio.md](studio.md) |
-| 理解技术选型的证据 | [phase-0-validation.md](phase-0-validation.md) |
-| 发布到 npm | [releasing.md](releasing.md) |
-| 首次推送仓库 / 注册 npm | [go-live.md](go-live.md) |
-| 确认许可证义务 | [licensing.md](licensing.md) |
-
----
-
-## 按类型
-
-### 参考（查事实）
-
-| 文档 | 内容 | 时效 |
+| 文档 | 读者 | 内容范围 |
 | --- | --- | --- |
-| [composition-api.md](../skills/musickit/references/composition-api.md) | 全部字段、校验规则、诊断码 | 随代码维护 |
-| [cli.md](../skills/musickit/references/cli.md) | 命令、JSON 结构、错误类型 | 随代码维护 |
-| [strudel-patterns.md](../skills/musickit/references/strudel-patterns.md) | mini-notation、音色、随机 | 随代码维护 |
+| [`../README.md`](../README.md) | 初次接触者 | 项目定位、快速开始、设计概览 |
+| [`../AGENTS.md`](../AGENTS.md) | 框架开发者 | 仓库结构、开发约定、实测陷阱 |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | 贡献者 | 提交流程、代码规范 |
+| `skills/musickit/SKILL.md` | 通用 Coding Agent | 音乐创作方法论，不绑定具体项目 |
+| `templates/*/AGENTS.md` | 项目内的 Agent | 该项目专属的命令与约定 |
+| `docs/*` | 框架开发者 | 单一主题的深入说明 |
+| `skills/musickit/references/*` | 查询事实者 | 字段、命令、陷阱的权威清单 |
 
-### 说明（解释为什么）
+同一内容只在一处维护，其他位置引用。新增文档前先确认现有文档是否已覆盖。
+
+## docs/
 
 | 文档 | 内容 |
 | --- | --- |
-| [pitfalls.md](../skills/musickit/references/pitfalls.md) | 全部已知陷阱，按「踩到概率 × 排查难度」排序 |
-| [mixing.md](../skills/musickit/references/mixing.md) | 电平、和弦补偿、目标峰值 |
-| [arrangement.md](../skills/musickit/references/arrangement.md) | 段落编排的两种方式与验证 |
-| [reproducibility.md](reproducibility.md) | 什么可复现、什么不可、为什么 |
-| [studio.md](studio.md) | Studio 架构、ESM 缓存问题与子进程方案 |
-| [phase-0-validation.md](phase-0-validation.md) | 八个技术未知项的验证证据 |
-| [licensing.md](licensing.md) | AGPL 的实际义务，不只是形式 |
+| [go-live.md](go-live.md) | 上线检查清单：GitHub 仓库、npm 账号、发布前确认项 |
+| [releasing.md](releasing.md) | 版本管理、打包、发布、异常回滚 |
+| [local-development.md](local-development.md) | 本地开发流程、三种验证脚手架产物的方式 |
+| [studio.md](studio.md) | Studio 架构、服务端职责、热更新实现 |
+| [mixing.md](mixing.md) | 增益链实现、历史缺陷、总线处理的取舍 |
+| [reproducibility.md](reproducibility.md) | 确定性边界：哪些可复现，哪些不可及原因 |
+| [phase-0-validation.md](phase-0-validation.md) | 技术验证记录：八个关键未知项的实测结论 |
+| [licensing.md](licensing.md) | 许可证义务、依赖许可状况、素材授权要求 |
 
-### 操作（照着做）
+## skills/musickit/references/
 
 | 文档 | 内容 |
 | --- | --- |
-| [workflow.md](../skills/musickit/references/workflow.md) | 验证循环、新增与修改的完整流程 |
-| [local-development.md](local-development.md) | 本地开发、三种测试脚手架的方式 |
-| [releasing.md](releasing.md) | 版本、打包、发布、出问题时怎么办 |
-| [go-live.md](go-live.md) | 首次推送 GitHub、注册 npm、上线清单 |
-
----
-
-## 职责边界
-
-避免重复：每份文档只负责一件事。
-
-| 文档 | 读者 | 只讲 |
-| --- | --- | --- |
-| `README.md` | 第一次接触的人 | 是什么、多快能跑、为什么这么设计 |
-| `skills/musickit/SKILL.md` | 通用 agent（跨项目） | 怎么写音乐的方法论，不绑定本项目 |
-| `templates/*/AGENTS.md` | 该项目的 agent | 本项目的具体命令与约定 |
-| `AGENTS.md` | 框架开发者 | 怎么改 MusicKit 本身 |
-| `docs/*` | 需要深度的人 | 单一主题的实测依据 |
-| `skills/.../references/*` | 查阅事实的人 | 字段、命令、陷阱清单 |
-
----
+| [workflow.md](../skills/musickit/references/workflow.md) | 验证循环、新建与修改作品的完整流程 |
+| [composition-api.md](../skills/musickit/references/composition-api.md) | Composition、Track、Section 全部字段与校验规则 |
+| [strudel-patterns.md](../skills/musickit/references/strudel-patterns.md) | mini-notation 语法、可用音色、种子化随机 |
+| [arrangement.md](../skills/musickit/references/arrangement.md) | 曲式编排：`arrange` 与 `mask` 的适用场景 |
+| [mixing.md](../skills/musickit/references/mixing.md) | 电平计算、和弦补偿、目标峰值、削波处理 |
+| [pitfalls.md](../skills/musickit/references/pitfalls.md) | 已知陷阱清单，按发生概率与排查难度排序 |
+| [cli.md](../skills/musickit/references/cli.md) | 命令全集、JSON 输出结构、错误类型 |
 
 ## 写作约定
 
-这些文档的**实测数据**优先于正文叙述。凡是写了具体数字的地方
-（−9.5 dB、`[0,0,3,3]`、`679 个削波样本`）都是跑出来的，不是估的。
+文档描述**系统当前的状态**，不记录开发过程。
 
-新增文档时：
+具体要求：
 
-1. 判断它属于「参考 / 说明 / 操作」哪一类，加到对应表格
-2. 如果是实测结论，注明测的环境（版本、平台）
-3. 如果结论可被测试锁定，同时加测试——只写文档会随代码腐烂
+- **不用时间性表述。** 避免"目前""已经改为""此前是"。直接写系统现在如何工作。
+- **不写对话内容。** 不出现面向读者的指示句。用陈述句说明事实。
+- **不重复。** 同一概念只有一个权威位置，其他位置用链接引用。
+- **结论附证据。** 涉及具体数值时注明来源（实测、规格条款、代码位置）。
+  无法验证的推测不写入。
+
+`pnpm check:docs` 强制检查以下各项：
+
+- 相对链接指向存在的文件
+- 文中提到的 `musickit` 子命令真实存在
+- 无占位符、过期数据、TODO
+- 无第二人称指示与对话式措辞
+- `docs/` 下每个文件在本文档中被索引
+- `skills/.../references/` 与 `SKILL.md` 双向对应
