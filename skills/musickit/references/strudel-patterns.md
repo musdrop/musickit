@@ -34,7 +34,23 @@ note('[c4,eb4,g4]').s('sawtooth').lpf(1800)  // 键盘
 s('white').decay(0.09).sustain(0).gain(0.5)  // 军鼓感
 ```
 
-要真实采样，放进 `shared/samples/` 或作品自己的 `assets/samples/` 再注册。
+要真实采样，把文件放进 `shared/samples/` 或作品自己的 `assets/samples/`，然后在
+composition 里用 `assets` 声明它——**采样不会自动加载**：
+
+```ts
+export default defineComposition({
+  id: 'main',
+  // ...
+  assets: [{ id: 'kick', kind: 'sample', url: './assets/samples/kick.wav' }],
+  tracks: [
+    defineTrack({ id: 'drums', name: '鼓', type: 'sample',
+      pattern: strudelPattern(s('kick').struct('x ~ x ~')) }),
+  ],
+});
+```
+
+`url` 相对作品目录解析。`id` 就是 `s()` 里用的名字。声明之后渲染器会在调度
+事件前把它注册进音频引擎；不声明直接引用会得到 `sound X not found`。
 
 ## 常用参数
 

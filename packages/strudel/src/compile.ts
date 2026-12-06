@@ -17,6 +17,7 @@ import type {
   Track,
 } from '@musickit/core';
 import { compositionDurationSeconds, dbToGain, musicPattern, secondsPerBar } from '@musickit/core';
+import { isAbsolute, resolve } from 'node:path';
 import type { Pattern as StrudelPattern } from '@strudel/core';
 import { queryRawEvents, classifyEvent, resolvePitch, type RawEvent } from './adapter.ts';
 import { sha256Short } from './hash.ts';
@@ -27,6 +28,13 @@ export const DEFAULT_TAIL_SECONDS = 2;
 export interface CompileOptions {
   /** Extra seconds after the final bar for reverb/delay tail. */
   readonly tailSeconds?: number;
+  /**
+   * 作品目录，用于把 `assets` 里的相对路径解析成绝对路径。
+   *
+   * 采样不能靠名字推断文件位置，所以路径必须来自作品声明；这里只负责
+   * 把「相对作品目录」变成渲染器能直接读的绝对路径。
+   */
+  readonly baseDir?: string;
 }
 
 export interface CompileResult {
@@ -181,7 +189,11 @@ export function compileComposition(
     durationSeconds: roundSeconds(durationSeconds),
     tailSeconds,
     tracks: renderTracks,
-    assets: [],
+    // 相对路径解析成绝对路径：渲染器不知道作品目录在哪，也不该知道。
+    assets: (composition.assets ?? []).map((asset) => ({
+      ...asset,
+      url: isAbsolute(asset.url) ? asset.url : resolve(options.baseDir ?? process.cwd(), asset.url),
+    })),
     events: events.sort((a, b) =>
       a.startSeconds === b.startSeconds
         ? a.trackId.localeCompare(b.trackId)

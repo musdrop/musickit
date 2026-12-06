@@ -244,8 +244,16 @@ export async function loadAllWorks(startDir?: string): Promise<WorksSnapshot> {
  *
  * 子进程有全新的模块图，是唯一可靠的方式。代价是一次进程启动（约 100ms），
  * 而热更新本来就只在文件变化时触发。
+ *
+ * @param rootDir 要扫描 `works/` 的仓库根。
+ * @param moduleDir 子进程解析 `@musickit/*` 的基准目录。默认与 rootDir 相同；
+ *   分离这两个是为了让「扫描某个目录」不依赖「该目录里有没有 node_modules」，
+ *   否则测试或外部工具指向别处时会得到 ERR_MODULE_NOT_FOUND。
  */
-export async function loadWorkSnapshotInChild(rootDir: string): Promise<{
+export async function loadWorkSnapshotInChild(
+  rootDir: string,
+  moduleDir: string = rootDir,
+): Promise<{
   ok: boolean;
   error?: string;
   works?: Array<{ workId: string; workDir: string; entryPath: string; compositionIds: string[] }>;
@@ -298,7 +306,7 @@ export async function loadWorkSnapshotInChild(rootDir: string): Promise<{
 
           const ids = [];
           for (const c of list) {
-            const { plan, diagnostics: diags } = compileComposition(c);
+            const { plan, diagnostics: diags } = compileComposition(c, { baseDir: workDir });
             for (const d of diags) diagnostics.push({
               severity: d.severity, code: d.code, message: d.message, trackId: d.trackId,
             });
@@ -330,7 +338,11 @@ export async function loadWorkSnapshotInChild(rootDir: string): Promise<{
           }
           works.push({ workId, workDir, entryPath, compositionIds: ids });
         } catch (e) {
+          // 记录失败，但**仍然把目录本身报上去**：调用方靠 works 列表区分
+          // 「作品不存在了」和「作品存在但加载失败」。少了这一条，加载失败的
+          // 作品会被误判成已删除，界面上整块消失。
           failures.push({ workId, error: e && e.message ? e.message : String(e) });
+          works.push({ workId, workDir, entryPath, compositionIds: [] });
         }
       }
     }
@@ -339,11 +351,11 @@ export async function loadWorkSnapshotInChild(rootDir: string): Promise<{
   `;
 
   try {
-    const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '--eval', script], {
-      cwd: rootDir,
-      timeout: 120_000,
-      maxBuffer: 128 * 1024 * 1024,
-    });
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['--input-type=module', '--eval', script],
+      { cwd: moduleDir, timeout: 120_000, maxBuffer: 128 * 1024 * 1024 },
+    );
     const line = stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
     if (!line) return { ok: false, error: '子进程没有返回结果' };
     return JSON.parse(line);
@@ -384,6 +396,56 @@ export function selectComposition(snapshot: WorksSnapshot, id: string): Composit
   }
 
   return found;
+}
+
+/**
+ * 报告某个作品实际具备的能力。
+ *
+ * 目的不是限制作品，而是让「为什么这个作品不能导出 MIDI / 没有波形」这类问题
+ * 有明确答案。不同作品用不同声音生成方式，能力本来就不该一刀切。
+ */
+export interface WorkCapabilities {
+  /** 能提取离散事件（钢琴卷帘、事件查询的前提）。 */
+  readonly eventInspection: boolean;
+  /** 有带音高的事件，能导出 MIDI。 */
+  readonly midiExport: boolean;
+  /** 能离线渲染出 WAV。 */
+  readonly offlineRender: boolean;
+  /** 能分轨导出。 */
+  readonly stemExport: boolean;
+  /** 能给出波形（需要已渲染的 WAV）。 */
+  readonly waveform: boolean;
+  /** 使用了采样资源，渲染前必须加载。 */
+  readonly samples: readonly string[];
+  /** 依赖但不在框架能力内的技术；为空表示完全在框架能力内。 */
+  readonly limitations: readonly string[];
+}
+
+/** 从作品定义推断能力。未渲染前无法确定的项保守地报 false。 */
+export function describeCapabilities(composition: Composition): WorkCapabilities {
+  const tracks = composition.tracks;
+  const pitched = tracks.some(
+    (track) => track.type === 'instrument' || track.instrument !== undefined,
+  );
+
+  const limitations: string[] = [];
+  if (tracks.some((track) => track.params?.['engine'] !== undefined)) {
+    limitations.push('track 声明了非 strudel 引擎，编译时会被跳过');
+  }
+
+  return {
+    eventInspection: true,
+    // MIDI 只包含有音高的事件；纯采样作品导出的 MIDI 会是空的
+    midiExport: pitched,
+    offlineRender: true,
+    stemExport: tracks.length > 1,
+    // 未渲染时没有 WAV，因此拿不到波形
+    waveform: false,
+    samples: (composition.assets ?? [])
+      .filter((asset) => asset.kind === 'sample')
+      .map((asset) => asset.id),
+    limitations,
+  };
 }
 
 /** 拼出 `work/composition` 形式的可用标识列表。 */

@@ -264,6 +264,20 @@ export function buildProgram(): Command {
           emitText('');
         }
 
+        // 能力声明：让「为什么不能导出 MIDI / 为什么没有波形」有明确答案
+        const caps = report.capabilities;
+        const available = [
+          caps.eventInspection ? '事件' : null,
+          caps.midiExport ? 'MIDI' : null,
+          caps.offlineRender ? '离线渲染' : null,
+          caps.stemExport ? '分轨' : null,
+          caps.waveform ? '波形' : null,
+        ].filter(Boolean);
+        emitText(`能力：${available.join('、')}`);
+        if (caps.samples.length > 0) emitText(`采样：${caps.samples.join('、')}`);
+        for (const limitation of caps.limitations) emitLog(`  ! ${limitation}`);
+        emitText('');
+
         emitText('轨道：');
         for (const t of report.tracks) {
           const range = t.pitchRange ? `  音高 ${t.pitchRange[0]}-${t.pitchRange[1]}` : '';

@@ -59,7 +59,7 @@ export function checkWorks(snapshot: WorksSnapshot): CheckReport {
       });
     }
 
-    const result = compileComposition(composition);
+    const result = compileComposition(composition, { baseDir: workDirOf(snapshot, composition) });
     for (const diagnostic of result.diagnostics) {
       const tagged = { ...diagnostic, message: `[${label}] ${diagnostic.message}` };
       if (diagnostic.severity === 'error') errors.push(tagged);

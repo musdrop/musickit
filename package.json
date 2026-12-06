@@ -28,7 +28,9 @@
     "verify": "node scripts/verify.mjs",
     "verify:fast": "node scripts/verify.mjs --fast",
     "typecheck": "node scripts/typecheck.mjs",
-    "test": "vitest run",
+    "test": "npm run test:unit && npm run test:render",
+    "test:unit": "vitest run",
+    "test:render": "vitest run --config vitest.render.config.ts --maxWorkers=1",
     "test:watch": "vitest",
     "check:docs": "node scripts/check-docs.mjs"
   },

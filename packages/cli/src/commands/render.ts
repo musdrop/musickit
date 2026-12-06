@@ -13,7 +13,7 @@ import { compileComposition, sha256Short } from '@musickit/strudel';
 import { filterPlanToTracks } from '@musickit/renderer';
 import type { BitDepth } from '@musickit/renderer';
 import type { WorksSnapshot } from '../project.ts';
-import { selectComposition } from '../project.ts';
+import { selectComposition, workDirOf } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
 
 export interface RenderRequest {
@@ -152,7 +152,10 @@ export async function renderComposition(
   request: RenderRequest,
 ): Promise<RenderReport> {
   const composition = selectComposition(loaded, request.compositionId);
-  const { plan, diagnostics } = compileComposition(composition);
+  const { plan, diagnostics } = compileComposition(composition, {
+    // 作品的相对资源路径以作品目录为基准
+    baseDir: workDirOf(loaded, composition) ?? loaded.rootDir,
+  });
 
   const errors = diagnostics.filter((d) => d.severity === 'error');
   if (errors.length > 0) {

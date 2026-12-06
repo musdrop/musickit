@@ -43,10 +43,17 @@ stderr；失败返回非零退出码和稳定的 `error.type`。
   "revision": "5bcfea42e061fd5c", "totalEvents": 387,
   "sections": [{ "id": "intro", "startBar": 0, "bars": 4, "endBar": 4 }],
   "tracks": [{ "id": "kick", "eventCount": 64, "pitchRange": [36, 36],
-               "firstEventBar": 0, "lastEventBar": 15 }] }
+               "firstEventBar": 0, "lastEventBar": 15 }],
+  "capabilities": { "eventInspection": true, "midiExport": true,
+                    "offlineRender": true, "stemExport": true,
+                    "waveform": false, "samples": [], "limitations": [] } }
 ```
 
 发现「某条轨静默」最快的手段：看 `eventCount: 0`。
+
+`capabilities` 报告这首作品实际具备的能力，用于回答「为什么不能导出 MIDI /
+为什么没有波形」。它是**观测结果而不是限制**：某项为 `false` 只是说明当前拿不到，
+不影响作品正常发声。
 
 ### `inspect --symbolic`
 

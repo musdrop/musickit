@@ -182,11 +182,21 @@ export function createStudioServer(options: StudioServerOptions) {
   // ---------------------------------------------------------- 文件监听
   let debounce: NodeJS.Timeout | undefined;
   function startWatching(): () => void {
+    // 监听范围必须覆盖创作实际会改的东西：作品目录、共享资源、入口配置。
+    // 只监听 src/ 与 public/ 是旧的单工程布局，会让改了作品却界面不更新，
+    // 而错误又只在「看起来没反应」时才发现。
     const watchDirs = [
-      join(rootDir, 'src'),
+      join(rootDir, 'works'),
+      join(rootDir, 'shared'),
       join(rootDir, 'music.config.ts'),
-      join(rootDir, 'public'),
     ].filter((p) => existsSync(p));
+
+    if (watchDirs.length === 0) {
+      // 不静默跳过：监听不到任何东西时热更新根本没生效，必须让人看见
+      process.stderr.write(
+        `! 没有可监听的目录（已查找 works/、shared/、music.config.ts）。热更新不可用。\n`,
+      );
+    }
 
     const watchers = watchDirs.map((dir) =>
       watch(dir, { recursive: true }, () => {

@@ -18,6 +18,12 @@
 | `description` | `string` | 否 | Studio 里显示 |
 | `tracks` | `Track[]` | 是 | 至少一条 |
 | `sections` | `Section[]` | 否 | 仅元数据，用于可视化 |
+| `assets` | `AssetReference[]` | 否 | 渲染前要加载的采样等资源 |
+
+`assets` 每项是 `{ id, kind, url }`：`kind` 取 `sample` / `soundfont` / `impulse`，
+`url` 相对作品目录解析，`id` 是 `s()` 里使用的名字。采样无法从 pattern 反推出
+文件位置，所以必须显式声明，否则渲染时抛 `sound X not found`。
+见 [strudel-patterns.md](strudel-patterns.md)。
 
 除 Zod 之外的校验：轨道 id 或段落 id 重复、段落越出 `bars`、段落互相重叠，
 都会被拒绝。

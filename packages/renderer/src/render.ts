@@ -63,6 +63,8 @@ export async function renderPlan(
     durationSeconds,
     sampleRate: options.sampleRate,
     channels: options.channels,
+    // Render Plan 自带资源清单：用了采样的作品在这里把采样注册进引擎。
+    assets: plan.assets,
   });
 
   let eventsScheduled: number;

@@ -55,7 +55,23 @@ function runNode(label, script) {
 runNode('typecheck', 'typecheck.mjs');
 
 // ------------------------------------------------------------------- 2. tests
-run('tests', process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run']);
+// 分两轮：先跑不渲染音频的单元测试，再逐个跑渲染测试（superdough 每进程只能
+// 绑定一个 AudioContext，渲染测试必须独占进程）。
+/**
+ * 测试分两轮跑：先跑不渲染音频的单元测试，再逐个跑渲染测试。
+ *
+ * 直接调用 vitest 而不经 npm：npm 在不同环境里可能只是被注入的
+ * `npm-cli.js`（不在 PATH 上），直接调 node + vitest 更可靠，也少一层进程。
+ */
+const vitest = join(root, 'node_modules', 'vitest', 'vitest.mjs');
+run('tests: unit', process.execPath, [vitest, 'run']);
+run('tests: render', process.execPath, [
+  vitest,
+  'run',
+  '--config',
+  'vitest.render.config.ts',
+  '--maxWorkers=1',
+]);
 
 // -------------------------------------------------------------------- 3. docs
 // 文档腐烂是静默的：链接指向已删文件、提到不存在的命令、正文写着旧数字。

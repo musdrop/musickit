@@ -71,6 +71,15 @@ export interface Composition {
 
   readonly tracks: readonly Track[];
   readonly sections?: readonly Section[];
+
+  /**
+   * 作品需要预加载的资源（采样、SoundFont、脉冲响应）。
+   *
+   * 采样无法自动推断路径：`s('kick')` 只说明名字，文件在哪由作品决定。
+   * 因此由作品显式声明，渲染器在调度事件之前把它注册进音频引擎。
+   * 不声明而直接引用采样，会在渲染时得到 "sound X not found"。
+   */
+  readonly assets?: readonly AssetReference[];
 }
 
 export interface Project {

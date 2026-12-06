@@ -7,9 +7,10 @@
  * than letting it fail with a confusing cross-context error.
  */
 
-import type { MusicEvent, RenderPlan } from '@musickit/core';
+import type { AssetReference, MusicEvent, RenderPlan } from '@musickit/core';
 import { dbToGain } from '@musickit/core';
 import { bootstrapHeadlessAudio } from './headless/bootstrap.ts';
+import { loadSamples, type SampleDefinition } from './samples.ts';
 
 export interface EngineHandle {
   readonly context: BaseAudioContext;
@@ -60,6 +61,13 @@ export interface CreateEngineOptions {
   readonly sampleRate?: number;
   readonly channels?: number;
   readonly durationSeconds: number;
+  /**
+   * 渲染前要注册的采样资源。
+   *
+   * 采样必须在第一次 `superdough()` 调用之前注册：superdough 在触发时按名字
+   * 查注册表，查不到直接抛 "sound X not found"，不会静音降级。
+   */
+  readonly assets?: readonly AssetReference[];
 }
 
 /**
@@ -93,6 +101,30 @@ export async function createOfflineEngine(
   superdoughModule.setAudioContext(context);
   superdoughModule.registerSynthSounds();
   contextBound = true;
+
+  // 采样必须在调度任何事件之前注册。失败时报错而不是静默跳过：
+  // 作品引用了采样却听不到声音，比一次明确的失败更难排查。
+  const assets = options.assets ?? [];
+  if (assets.length > 0) {
+    const definitions: SampleDefinition[] = assets
+      .filter((asset) => asset.kind === 'sample')
+      .map((asset) => ({ id: asset.id, path: asset.url }));
+
+    const { errors } = await loadSamples(
+      context,
+      // superdough 的 registerSound 签名比我们需要的更宽；这里只用到
+      // 「按名字登记一个触发函数」这一面，因此显式窄化而不是断言成 any。
+      superdoughModule as unknown as Parameters<typeof loadSamples>[1],
+      definitions,
+    );
+
+    if (errors.length > 0) {
+      throw new AudioEngineError(
+        `failed to load ${errors.length} sample(s): ` +
+          errors.map((e) => `${e.id} (${e.message})`).join('; '),
+      );
+    }
+  }
 
   const superdough = superdoughModule.superdough as (
     params: Record<string, unknown>,

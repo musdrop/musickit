@@ -39,6 +39,14 @@ export const sectionSchema = z.object({
   color: hexColorSchema.optional(),
 });
 
+export const assetSchema = z.object({
+  id: z.string().min(1, 'asset id is required'),
+  kind: z.enum(['sample', 'soundfont', 'impulse']),
+  url: z.string().min(1, 'asset url is required'),
+  bytes: z.number().int().nonnegative().optional(),
+  sha256: z.string().optional(),
+});
+
 export const compositionSchema = z.object({
   id: z
     .string()
@@ -52,6 +60,7 @@ export const compositionSchema = z.object({
   description: z.string().optional(),
   tracks: z.array(trackSchema).min(1, 'a composition needs at least one track'),
   sections: z.array(sectionSchema).optional(),
+  assets: z.array(assetSchema).optional(),
 });
 
 export const projectSchema = z.object({
@@ -67,10 +76,11 @@ export const projectSchema = z.object({
  */
 export type CompositionInput = Omit<
   z.input<typeof compositionSchema>,
-  'tracks' | 'sections'
+  'tracks' | 'sections' | 'assets'
 > & {
   tracks: readonly z.input<typeof trackSchema>[];
   sections?: readonly z.input<typeof sectionSchema>[];
+  assets?: readonly z.input<typeof assetSchema>[];
 };
 
 export type TrackInput = z.input<typeof trackSchema>;

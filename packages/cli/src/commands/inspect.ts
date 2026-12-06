@@ -9,7 +9,7 @@
 import { secondsPerBar } from '@musickit/core';
 import { compileComposition } from '@musickit/strudel';
 import type { WorksSnapshot } from '../project.ts';
-import { selectComposition } from '../project.ts';
+import { describeCapabilities, selectComposition, workDirOf } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
 
 export interface InspectReport {
@@ -28,6 +28,7 @@ export interface InspectReport {
     bars: number;
     endBar: number;
   }>;
+  readonly capabilities: import('../project.ts').WorkCapabilities;
   readonly tracks: ReadonlyArray<{
     id: string;
     name: string;
@@ -47,7 +48,7 @@ export interface InspectReport {
 
 export function inspectComposition(loaded: WorksSnapshot, id: string): InspectReport {
   const composition = selectComposition(loaded, id);
-  const { plan, diagnostics } = compileComposition(composition);
+  const { plan, diagnostics } = compileComposition(composition, { baseDir: workDirOf(loaded, composition) });
 
   const errors = diagnostics.filter((d) => d.severity === 'error');
   if (errors.length > 0) {
@@ -101,6 +102,7 @@ export function inspectComposition(loaded: WorksSnapshot, id: string): InspectRe
       endBar: s.startBar + s.bars,
     })),
     tracks,
+    capabilities: describeCapabilities(composition),
   };
 }
 
@@ -177,7 +179,7 @@ export function queryEvents(
     });
   }
 
-  const { plan, diagnostics } = compileComposition(composition);
+  const { plan, diagnostics } = compileComposition(composition, { baseDir: workDirOf(loaded, composition) });
   const errors = diagnostics.filter((d) => d.severity === 'error');
   if (errors.length > 0) {
     throw new CliError(

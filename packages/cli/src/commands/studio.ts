@@ -56,6 +56,7 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
   const { renderPlan, audioBufferToWav } = await import('@musickit/renderer');
 
   // 最近一次成功编译的快照。编译失败时保留它，界面不清空。
+  // 单个作品加载失败时也只替换该作品以外的条目，见 compile()。
   let cache = new Map<string, { data: Record<string, unknown>; plan: RenderPlan; durationSeconds: number }>();
 
   const server = createStudioServer({
@@ -72,8 +73,14 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
         throw new Error(result.error ?? '编译失败');
       }
 
-      // 同一份快照里替换掉旧的，未出现在结果里的作品即视为已删除
-      const next = new Map<string, { data: Record<string, unknown>; plan: RenderPlan; durationSeconds: number }>();
+      // 同一份快照里替换掉旧的。
+      //
+      // 关键点：加载失败的作品不能当作「已删除」。如果直接丢掉它的缓存，
+      // 界面上那首作品会整块消失——用户只是写坏了一行代码，却看到作品没了。
+      // 正确行为是保留它上一次编译成功的数据，同时把错误报出来。
+      const failedWorkIds = new Set((result.failures ?? []).map((f) => f.workId));
+      const next = new Map(cache);
+
       for (const item of result.compositions ?? []) {
         const plan = item['plan'] as RenderPlan;
         next.set(item['qualifiedId'] as string, {
@@ -82,27 +89,41 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
           durationSeconds: item['durationSeconds'] as number,
         });
       }
+
+      // 只有「目录确实不存在了」才移除；加载失败的一律保留旧数据
+      const presentWorkIds = new Set((result.works ?? []).map((w) => w.workId));
+      for (const [qualifiedId] of next) {
+        const workId = qualifiedId.slice(0, qualifiedId.indexOf('/'));
+        if (!presentWorkIds.has(workId)) next.delete(qualifiedId);
+      }
+
       cache = next;
 
+      // 编译成功的作品来自新快照，加载失败的作品沿用旧数据
+      const fresh = new Set(
+        (result.compositions ?? []).map((item) => item['qualifiedId'] as string),
+      );
+
       return {
-        compositions: (result.compositions ?? []).map((item) => ({
-          id: item['qualifiedId'],
-          workId: item['workId'],
-          title: item['title'],
-          bpm: item['bpm'],
-          bars: item['bars'],
-          durationSeconds: item['durationSeconds'],
-          revision: item['revision'],
-          sections: item['sections'],
-          tracks: item['tracks'],
-          events: item['events'],
+        compositions: [...cache].map(([id, entry]) => ({
+          id,
+          workId: entry.data['workId'],
+          title: entry.data['title'],
+          bpm: entry.data['bpm'],
+          bars: entry.data['bars'],
+          durationSeconds: entry.data['durationSeconds'],
+          revision: entry.data['revision'],
+          sections: entry.data['sections'],
+          tracks: entry.data['tracks'],
+          events: entry.data['events'],
+          stale: !fresh.has(id),
         })),
         diagnostics: [
           ...(result.diagnostics ?? []).map((d) => ({ severity: d.severity, message: d.message })),
-          // 加载失败的作品作为警告呈现：它们不阻止其他作品播放
+          // 加载失败的作品作为错误呈现：它不阻止其他作品播放
           ...(result.failures ?? []).map((f) => ({
             severity: 'error' as const,
-            message: `作品 ${f.workId} 加载失败：${f.error}`,
+            message: `作品 ${f.workId} 加载失败，界面显示的是它上一次有效版本：${f.error}`,
           })),
         ],
       };
