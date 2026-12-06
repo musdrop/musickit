@@ -182,7 +182,7 @@ npx musickit studio
 展开说明：[陷阱清单](skills/musickit/references/pitfalls.md) ·
 [混音](skills/musickit/references/mixing.md) ·
 [可复现性](docs/reproducibility.md) ·
-[Phase 0 验证](docs/phase-0-validation.md)
+[陷阱清单](skills/musickit/references/pitfalls.md)
 
 ---
 
@@ -195,14 +195,18 @@ pnpm install
 pnpm verify      # typecheck → 测试 → 文档检查 → 构建 → 渲染冒烟 → 脚手架端到端
 ```
 
-| 我想 | 看 |
+| 文档 | 内容 |
 | --- | --- |
-| 了解代码怎么组织、哪些坑不能踩 | [AGENTS.md](AGENTS.md) |
-| 贡献代码的流程与约定 | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| 在本地测试脚手架产物 | [docs/local-development.md](docs/local-development.md) |
-| 发布到 npm | [docs/releasing.md](docs/releasing.md) |
-| 首次推送仓库 / 注册 npm | [docs/go-live.md](docs/go-live.md) |
-| 全部文档索引 | [docs/README.md](docs/README.md) |
+| [AGENTS.md](AGENTS.md) | 仓库结构、开发约定、六条实测陷阱 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 提交流程、跨包导入规则 |
+| [docs/local-development.md](docs/local-development.md) | 本地开发、三种验证脚手架产物的方式 |
+| [docs/releasing.md](docs/releasing.md) | 版本管理、打包、发布、异常处理 |
+| [docs/studio.md](docs/studio.md) | Studio 架构、热更新实现 |
+| [docs/mixing.md](docs/mixing.md) | 增益链实现、总线处理的取舍 |
+| [docs/reproducibility.md](docs/reproducibility.md) | 确定性边界 |
+| [docs/licensing.md](docs/licensing.md) | 许可证义务、依赖许可状况 |
+
+创作类文档位于 `skills/musickit/`，随 Skill 分发给用户项目。
 
 ---
 
@@ -229,7 +233,7 @@ pnpm verify      # typecheck → 测试 → 文档检查 → 构建 → 渲染�
 - **种子化混响** — 让 WAV 渲染也逐字节可复现
 - **内容寻址缓存** — 按 revision 复用渲染结果
 - **采样资源清单** — `public/samples/` 的加载已实现，尚未接入项目清单
-- **动态 BPM 与拍号变化** — 当前为固定值（规格 §7.5 的阶段性限制）
+- **动态 BPM 与拍号变化** — 当前每个作品使用固定值
 
 ---
 

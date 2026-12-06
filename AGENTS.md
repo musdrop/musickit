@@ -221,20 +221,6 @@ pnpm pack              # 打包到 .release/
 | 混音实测数据 | [docs/mixing.md](docs/mixing.md) |
 | 可复现性边界 | [docs/reproducibility.md](docs/reproducibility.md) |
 | Studio 架构与热更新 | [docs/studio.md](docs/studio.md) |
-| Phase 0 技术验证 | [docs/phase-0-validation.md](docs/phase-0-validation.md) |
 | 本地开发与脚手架测试 | [docs/local-development.md](docs/local-development.md) |
 | 许可义务 | [docs/licensing.md](docs/licensing.md) |
 | 发布流程 | [docs/releasing.md](docs/releasing.md) |
-| 上线清单（平台注册） | [docs/go-live.md](docs/go-live.md) |
-
----
-
-## 提交前自查
-
-```
-[ ] pnpm verify 通过
-[ ] 没有提交产物目录
-[ ] 新增行为有测试
-[ ] 新发现的陷阱已同时写进本文档和测试
-[ ] 改了 API 或行为，CHANGELOG 已更新
-```

@@ -178,26 +178,23 @@ function checkTone(files) {
   if (failed === before) pass('未发现对话式措辞');
 }
 
-// ---------------------------------------------------------- 4. 索引
-function checkIndex(files) {
-  log('\ndocs 索引');
-  const indexPath = join(root, 'docs/README.md');
-  if (!existsSync(indexPath)) {
-    fail('缺少 docs/README.md 索引');
-    return;
-  }
+// ---------------------------------------------------------- 4. docs 索引
+function checkIndex() {
+  log('\ndocs 文档索引');
 
-  const indexContent = readFileSync(indexPath, 'utf8');
-  const docsInDir = readdirSync(join(root, 'docs'))
-    .filter((name) => name.endsWith('.md') && name !== 'README.md');
+  // 仓库根 README 的「开发」一节承担 docs/ 的导航职责。
+  // docs/README.md 已移除——与根 README 重复且需同步维护。
+  const docsDir = join(root, 'docs');
+  const docsInDir = readdirSync(docsDir).filter((name) => name.endsWith('.md'));
+  const readmeContent = readFileSync(join(root, 'README.md'), 'utf8');
 
   const before = failed;
   for (const name of docsInDir) {
-    if (!indexContent.includes(name)) {
-      fail(`docs/${name} 未出现在 docs/README.md 索引里`);
+    if (!readmeContent.includes(`docs/${name}`)) {
+      fail(`docs/${name} 未在 README.md 中被引用`);
     }
   }
-  if (failed === before) pass(`${docsInDir.length} 个 docs 文档均已索引`);
+  if (failed === before) pass(`${docsInDir.length} 个 docs 文档均在 README 中可导航`);
 }
 
 // ------------------------------------------------------ 5. skill 引用完整
@@ -240,7 +237,7 @@ checkLinks(files);
 checkCommands(files);
 checkStale(files);
 checkTone(files);
-checkIndex(files);
+checkIndex();
 checkSkillReferences();
 
 log('');
