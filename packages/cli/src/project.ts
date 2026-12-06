@@ -120,11 +120,136 @@ function coerceProject(value: unknown): Project {
 }
 
 /**
- * Load the project entry module.
+ * 在独立子进程中加载项目，返回可 JSON 序列化的结果。
  *
- * TypeScript entries are loaded through tsx/vite in the dev server; the CLI
- * expects the entry to be importable directly (compiled, or run under a
- * TS-aware loader). See docs for how the scaffold wires this.
+ * 为什么必须用子进程（而不是给 import URL 加时间戳）：
+ *
+ *   入口模块 `src/index.ts` 里 `import './compositions/song.ts'`。给入口 URL
+ *   加时间戳只能让**入口**重新执行，子模块 URL 没变，仍命中 ESM 缓存。
+ *   实测结果就是：改了 song.ts，加载出来的还是旧数据；写坏了也不报错。
+ *
+ * 子进程有全新的模块图，是唯一可靠的方式。代价是一次进程启动（约 100ms），
+ * 但热更新本来就只在文件变化时触发。
+ *
+ * 返回的是纯数据快照：作品结构 + 编译所需的最小信息。Pattern 无法序列化，
+ * 因此子进程里直接编译成 Render Plan 一起返回。
+ */
+export async function loadCompiledInChild(
+  rootDir: string,
+  entryPath: string,
+): Promise<{
+  ok: boolean;
+  error?: string;
+  compositions?: Array<{
+    id: string;
+    title: string;
+    bpm: number;
+    bars: number;
+    timeSignature: { numerator: number; denominator: number };
+    durationSeconds: number;
+    revision: string;
+    sections: Array<{ id: string; name: string; startBar: number; bars: number; color?: string }>;
+    tracks: Array<{
+      id: string;
+      name: string;
+      type: string;
+      color?: string;
+      gainDb?: number;
+      pan?: number;
+      eventCount: number;
+    }>;
+    events: Array<{
+      trackId: string;
+      startCycle: number;
+      durationCycles: number;
+      type: string;
+      pitch?: number;
+      gain?: number;
+      sampleId?: string;
+    }>;
+    plan: unknown;
+  }>;
+  diagnostics?: Array<{ severity: string; code: string; message: string; trackId?: string }>;
+}> {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const execFileAsync = promisify(execFile);
+
+  // 子进程脚本：加载入口 → 编译每个作品 → 输出 JSON
+  const script = `
+    const { pathToFileURL } = await import('node:url');
+    const { compileComposition } = await import('@musickit/strudel');
+    try {
+      const mod = await import(pathToFileURL(${JSON.stringify(entryPath)}).href);
+      const raw = mod.default ?? mod.project ?? (mod.compositions ? mod : undefined);
+      if (!raw) throw new Error('入口没有导出项目或作品');
+      const compositions = Array.isArray(raw.compositions) ? raw.compositions : [raw];
+
+      const out = [];
+      const diagnostics = [];
+      for (const c of compositions) {
+        const { plan, diagnostics: diags } = compileComposition(c);
+        for (const d of diags) diagnostics.push({
+          severity: d.severity, code: d.code, message: d.message, trackId: d.trackId,
+        });
+        if (!plan) continue;
+        out.push({
+          id: c.id, title: c.title, bpm: c.bpm, bars: c.bars,
+          timeSignature: c.timeSignature,
+          durationSeconds: plan.durationSeconds,
+          revision: plan.revision,
+          sections: (c.sections ?? []).map(s => ({
+            id: s.id, name: s.name, startBar: s.startBar, bars: s.bars, color: s.color,
+          })),
+          tracks: plan.tracks.map(t => ({
+            id: t.id, name: t.name, type: t.type, color: t.color,
+            gainDb: t.gainDb, pan: t.pan, eventCount: t.eventCount,
+          })),
+          events: plan.events.map(e => ({
+            trackId: e.trackId, startCycle: e.startCycle, durationCycles: e.durationCycles,
+            type: e.type, pitch: e.pitch, gain: e.gain, sampleId: e.sampleId,
+          })),
+          plan,
+        });
+      }
+      process.stdout.write(JSON.stringify({ ok: true, compositions: out, diagnostics }));
+    } catch (e) {
+      process.stdout.write(JSON.stringify({ ok: false, error: e.message, diagnostics: [] }));
+    }
+  `;
+
+  try {
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['--input-type=module', '--eval', script],
+      { cwd: rootDir, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 },
+    );
+    const parsedLine = stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+    if (!parsedLine) return { ok: false, error: '子进程没有返回结果' };
+    return JSON.parse(parsedLine);
+  } catch (error) {
+    const err = error as { stdout?: string; stderr?: string; message: string };
+    // 子进程可能已经输出了结构化的错误信息
+    const line = err.stdout?.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+    if (line) {
+      try {
+        return JSON.parse(line);
+      } catch {
+        // 落到下面的通用错误
+      }
+    }
+    return {
+      ok: false,
+      error: err.stderr?.trim().split('\n').slice(-3).join('\n') || err.message,
+    };
+  }
+}
+
+/**
+ * 加载项目入口模块。
+ *
+ * 一次性命令（check/render）用这个即可：进程只跑一次，不存在缓存问题。
+ * 需要反复加载请用 loadCompiledInChild。
  */
 export async function loadProject(startDir?: string): Promise<LoadedProject> {
   const rootDir = findProjectRoot(startDir);

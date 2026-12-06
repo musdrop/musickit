@@ -42,5 +42,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.2"
+  },
+  "author": {
+    "name": "hujinhui"
   }
 }

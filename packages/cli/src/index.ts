@@ -17,6 +17,9 @@ import { checkProject, describeComposition } from './commands/check.ts';
 import { inspectComposition, queryEvents } from './commands/inspect.ts';
 import { renderComposition, writeAnalysis } from './commands/render.ts';
 import { exportMidi } from './commands/midi.ts';
+import { listInstruments, listSamples } from './commands/resources.ts';
+import { analyzeSymbolic } from '@musickit/analyzer';
+import { startStudio } from './commands/studio.ts';
 import { compileComposition } from '@musickit/strudel';
 import { captureStrayStdout, releaseStrayStdout } from './stdout-guard.ts';
 import type { BitDepth } from '@musickit/renderer';
@@ -190,14 +193,23 @@ export function buildProgram(): Command {
     .command('inspect')
     .description('show the structure and event statistics of one composition')
     .argument('<composition>', 'composition id')
+    .option('--symbolic', 'include symbolic analysis (density, pitch range, silent bars)')
     .option(...JSON_OPTION)
     .action(
-      action(async (compositionId: string, options: GlobalOptions) => {
+      action(async (compositionId: string, options: GlobalOptions & { symbolic?: boolean }) => {
         const loaded = await loadProject();
         const report = inspectComposition(loaded, compositionId);
 
+        // 符号分析不需要渲染音频，成本很低，适合 agent 频繁调用（规格 §14.1）
+        let symbolic: ReturnType<typeof analyzeSymbolic> | undefined;
+        if (options.symbolic) {
+          const composition = selectComposition(loaded.project, compositionId);
+          const { plan } = compileComposition(composition);
+          symbolic = analyzeSymbolic(plan!);
+        }
+
         if (wantsJson(options)) {
-          emitJson({ success: true, data: report });
+          emitJson({ success: true, data: symbolic ? { ...report, symbolic } : report });
           return;
         }
 
@@ -218,6 +230,18 @@ export function buildProgram(): Command {
         for (const t of report.tracks) {
           const range = t.pitchRange ? `  pitch ${t.pitchRange[0]}-${t.pitchRange[1]}` : '';
           emitText(`  ${t.id.padEnd(10)} ${String(t.eventCount).padStart(5)} events${range}`);
+        }
+
+        if (symbolic) {
+          emitText(`\n符号分析`);
+          emitText(`  事件密度    ${symbolic.eventsPerBar} 事件/小节`);
+          const silent = symbolic.silentBars;
+          emitText(
+            `  静音小节    ${silent.length === 0 ? '无' : `${silent.length} 个：${silent.join(', ')}`}`,
+          );
+          if (silent.length > 0 && silent.length < symbolic.bars) {
+            emitLog(`  ! 这些小节没有声音，如果不是有意的，检查对应轨道的 arrange / mask`);
+          }
         }
       }),
     );
@@ -454,6 +478,100 @@ export function buildProgram(): Command {
           for (const warning of report.warnings) emitLog(`  ! ${warning}`);
           emitText(`\n  Report written to ${reportPath}`);
         }
+      }),
+    );
+
+  // ----------------------------------------------------------- instruments
+  // 规格 §9.4：Agent 不应靠猜找音色。清单来自实际注册的合成器，不是手写文档。
+  program
+    .command('instruments')
+    .description('list available synth voices and noise generators')
+    .option(...JSON_OPTION)
+    .action(
+      action(async (options: GlobalOptions) => {
+        const instruments = listInstruments();
+
+        if (wantsJson(options)) {
+          emitJson({ success: true, data: { instruments } });
+          return;
+        }
+
+        emitText('可用合成器音色\n');
+        emitText('  ID          类型    音高   说明');
+        emitText('  ' + '-'.repeat(74));
+        for (const instrument of instruments) {
+          emitText(
+            `  ${instrument.id.padEnd(11)} ${instrument.kind.padEnd(6)} ` +
+              `${(instrument.pitched ? '需要' : '不需要').padEnd(5)} ${instrument.description}`,
+          );
+        }
+        emitText('\n  用法：note("c4").s("triangle")  或  s("white").decay(0.09)');
+      }),
+    );
+
+  // --------------------------------------------------------------- samples
+  program
+    .command('samples')
+    .description('list local sample files under public/samples')
+    .option(...JSON_OPTION)
+    .action(
+      action(async (options: GlobalOptions) => {
+        const loaded = await loadProject();
+        const samples = listSamples(loaded);
+
+        if (wantsJson(options)) {
+          emitJson({
+            success: true,
+            data: { rootDir: loaded.rootDir, count: samples.length, samples },
+          });
+          return;
+        }
+
+        if (samples.length === 0) {
+          emitText('当前项目没有本地采样。\n');
+          emitText('  这是正常的——项目不捆绑采样，示例里的鼓由合成器生成。');
+          emitText('  需要真实音色时，把 wav 文件放进 public/samples/ 并注册。');
+          return;
+        }
+
+        emitText(`本地采样（${samples.length} 个）\n`);
+        for (const sample of samples) {
+          const flag = sample.supported ? '' : '  [格式可能不支持]';
+          emitText(`  ${sample.path.padEnd(46)} ${(sample.bytes / 1024).toFixed(0)} KiB${flag}`);
+        }
+      }),
+    );
+
+  // --------------------------------------------------------------- studio
+  program
+    .command('studio')
+    .description('start the local Music Studio (web UI)')
+    .option('-p, --port <n>', 'HTTP port', '3000')
+    .option('--no-open', 'do not open a browser automatically')
+    .option(...JSON_OPTION)
+    .action(
+      action(async (options: GlobalOptions & { port: string; open: boolean }) => {
+        const loaded = await loadProject();
+
+        if (wantsJson(options)) {
+          // JSON 模式下不进入阻塞等待：报告将要监听的信息后立即返回，
+          // 让 agent 能拿到 URL 再自行决定。
+          emitJson({
+            success: true,
+            data: {
+              rootDir: loaded.rootDir,
+              compositions: loaded.project.compositions.length,
+              port: Number.parseInt(options.port, 10),
+              note: 'JSON 模式不阻塞；请直接运行 `musickit studio` 启动服务。',
+            },
+          });
+          return;
+        }
+
+        await startStudio(loaded, {
+          port: Number.parseInt(options.port, 10),
+          open: options.open !== false,
+        });
       }),
     );
 

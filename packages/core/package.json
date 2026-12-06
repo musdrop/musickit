@@ -11,10 +11,18 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "sideEffects": false,
   "license": "AGPL-3.0-or-later",
-  "keywords": ["music", "music-composition", "strudel", "agent", "typescript"],
+  "keywords": [
+    "music",
+    "music-composition",
+    "strudel",
+    "agent",
+    "typescript"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -35,5 +43,8 @@
   },
   "dependencies": {
     "zod": "^3.24.1"
+  },
+  "author": {
+    "name": "hujinhui"
   }
 }

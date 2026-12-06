@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./server",
+    "outDir": "./dist/server",
+    "composite": true,
+    "types": ["node"],
+    "jsx": "react-jsx"
+  },
+  "include": ["server/**/*.ts", "../../types/**/*.d.ts"]
+}

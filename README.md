@@ -196,10 +196,21 @@ CLI、SDK、渲染器、分析器和脚手架都能用，有 99 个测试。
 
 ## 许可证
 
-**AGPL-3.0-or-later。**
+**AGPL-3.0-or-later**
+
+Copyright (C) 2026 **hujinhui**
 
 MusicKit 直接集成 Strudel 和 superdough（同为 AGPL），因此采用相同许可证。
 这不是形式条款：**把它作为网络服务提供会触发 §13 的源码提供义务。**
 详见 [许可说明](docs/licensing.md)。
 
 你创作的**音乐作品**版权归你，许可证只约束框架代码。
+
+---
+
+## 致谢
+
+- [Strudel](https://strudel.cc) — 音乐模式引擎
+- [superdough](https://codeberg.org/uzu/strudel) — 音频合成与效果
+- [node-web-audio-api](https://github.com/ircam-ismm/node-web-audio-api) — 无头 Web Audio 实现
+

@@ -52,7 +52,7 @@ export const TEMPLATES = {
  * 脚手架需要一并安装的包。
  *
  * 不只是模板 package.json 里直接列出的三个：@musickit/cli 内部依赖
- * audio / renderer / analyzer，tarball 模式下必须把整组一起装进去，
+ * audio / renderer / analyzer / studio，tarball 模式下必须把整组一起装进去，
  * 否则 npm 会去线上 registry 找不存在的包。
  */
 const DEFAULT_PACKAGE_NAMES = [
@@ -61,6 +61,7 @@ const DEFAULT_PACKAGE_NAMES = [
   '@musickit/audio',
   '@musickit/analyzer',
   '@musickit/renderer',
+  '@musickit/studio',
   '@musickit/cli',
 ];
 

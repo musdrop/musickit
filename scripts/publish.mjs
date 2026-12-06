@@ -23,7 +23,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Publish order (dependency order) — a dependency must exist first. */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli', 'create-musickit'];
+const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'studio', 'cli', 'create-musickit'];
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes('--dry-run');

@@ -17,7 +17,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,7 +25,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Build order is dependency order. Keep it explicit and readable. */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli'];
+const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'studio', 'cli'];
 
 /**
  * Packages that ship JavaScript source directly and need no compile step.
@@ -42,21 +42,36 @@ function cleanPackage(name) {
 
 function buildPackage(name) {
   const cwd = join(packagesDir, name);
-  const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+  const manifest = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
 
-  execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], {
+  // Run the package's own `build` script rather than calling tsc directly.
+  //
+  // Some packages need more than tsc: @musickit/studio also runs `vite build`
+  // to produce its frontend bundle. Hard-coding tsc here silently produced a
+  // server-only build, and the Studio UI 404'd with no error anywhere.
+  const script = manifest.scripts?.build;
+  if (!script) {
+    throw new Error(`@musickit/${name} has no "build" script in package.json`);
+  }
+
+  execFileSync('pnpm', ['run', 'build'], {
     cwd,
     stdio: 'inherit',
+    shell: process.platform === 'win32',
   });
 
   // A build that "succeeds" without emitting is the silent failure this script
-  // exists to prevent, so verify the artefact actually appeared.
-  const entry = join(cwd, 'dist', 'index.js');
-  if (!existsSync(entry)) {
-    throw new Error(
-      `Build of @musickit/${name} produced no dist/index.js. ` +
-        'This usually means stale incremental state was not cleared.',
-    );
+  // exists to prevent, so verify the declared entry actually appeared.
+  const declared = manifest.main;
+  if (declared) {
+    const entry = join(cwd, declared);
+    if (!existsSync(entry)) {
+      throw new Error(
+        `Build of @musickit/${name} produced no ${declared} ` +
+          '(the path declared as "main" in package.json). ' +
+          'This usually means stale incremental state was not cleared, or outDir changed.',
+      );
+    }
   }
 }
 

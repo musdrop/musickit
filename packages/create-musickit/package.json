@@ -7,9 +7,20 @@
     "create-musickit": "./bin/create-musickit.js"
   },
   "main": "./src/index.js",
-  "files": ["bin", "src", "templates"],
+  "files": [
+    "bin",
+    "src",
+    "templates"
+  ],
   "license": "AGPL-3.0-or-later",
-  "keywords": ["musickit", "music", "scaffold", "create", "strudel", "coding-agent"],
+  "keywords": [
+    "musickit",
+    "music",
+    "scaffold",
+    "create",
+    "strudel",
+    "coding-agent"
+  ],
   "engines": {
     "node": ">=22"
   },
@@ -23,5 +34,8 @@
   },
   "scripts": {
     "test": "vitest run"
+  },
+  "author": {
+    "name": "hujinhui"
   }
 }
