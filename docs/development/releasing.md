@@ -33,17 +33,9 @@ patch 版本不应包含。
 `works/` 布局或入口约定变动、CLI 命令或 `--json` 结构变动。
 这些都应当写进 `CHANGELOG.md` 并升 minor。
 
-## 获取方式
-
-| 方式 | 适用场景 |
-| --- | --- |
-| `git clone` | 直接使用，并能持续同步上游更新 |
-| Fork | 长期维护自己的音乐仓库，同时保留上游关系 |
-| GitHub Template | 创建独立音乐仓库（不保留上游提交历史，后续同步较麻烦） |
-| Git Release | 使用经过验证的稳定版本 |
-
-对需要持续同步框架更新的使用者，优先建议 clone 或 fork：普通 GitHub Template
-创建的仓库通常不保留原始提交历史，之后合并上游改动会更麻烦。
+## 分发方式
 
 框架各包是 workspace 内的私有包（`"private": true`），不发布到 npm。
-仓库里也没有自动升级系统。
+使用者通过 git clone、Fork、GitHub Template 或 Git Release 获取仓库，
+各方式的取舍见 [README 的获取方式一节](../../README.md#获取方式)。
+仓库里没有自动升级系统。

@@ -58,6 +58,17 @@ function isHistorical(file) {
   return relative(root, file).replaceAll('\\', '/') === 'CHANGELOG.md';
 }
 
+/**
+ * 已知笔误与错误术语。
+ *
+ * 每条都必须写明正确写法，并说明为什么错——否则后来者只能盲从或盲改。
+ * 只收录确实出现过的错误，不做通用拼写检查（中文分词误报率过高）。
+ */
+const KNOWN_TYPOS = [
+  [/多轴时间轴/g, '应为「多轨时间轴」——时间轴展示的是多条轨道，不是多个轴'],
+  [/未加权 RMS 近似值/g, '应为「未加权 RMS 近似」——多一个「值」字读起来不通'],
+];
+
 // ---------------------------------------------------------------- 1. 链接
 function checkLinks(files) {
   log('相对链接');
@@ -218,7 +229,62 @@ function checkIndex() {
   if (failed === before) pass(`${docsFiles.length} 个 docs 文档均在 README 中可导航`);
 }
 
-// ------------------------------------------------------ 6. skill 引用完整
+// ------------------------------------------------------ 6. 跨文档重复
+function checkRepetition(files) {
+  log('\n跨文档重复');
+
+  // 同一个概念只应有一个权威位置，其余用链接引用。整段照搬是最容易发生的
+  // 退化形式：改了一处、另一处忘改，两处就开始互相矛盾。
+  //
+  // 只比较正文段落：代码块、表格、短句不参与，避免把「都提到同一个命令」
+  // 误判成重复。
+  const seen = new Map();
+  const before = failed;
+
+  for (const file of files) {
+    if (isHistorical(file)) continue;
+
+    const content = readFileSync(file, 'utf8');
+    // 去掉 fenced code block，避免把相同的示例代码当成重复叙述
+    const prose = content.replace(/```[\s\S]*?```/g, '\n');
+
+    for (const para of prose.split(/\n\s*\n/)) {
+      const normalised = para.trim().replace(/\s+/g, ' ').replace(/[*`]/g, '');
+      // 标题、列表项和短句不参与比较
+      if (normalised.length < 80 || normalised.startsWith('#')) continue;
+
+      const list = seen.get(normalised);
+      if (list) list.push(relative(root, file));
+      else seen.set(normalised, [relative(root, file)]);
+    }
+  }
+
+  for (const [text, owners] of seen) {
+    if (owners.length > 1) {
+      fail(`同一段正文出现在 ${owners.join(' 与 ')}：${text.slice(0, 48)}…`);
+    }
+  }
+
+  if (failed === before) pass('未发现跨文档重复段落');
+}
+
+// ------------------------------------------------------ 7. 已知笔误
+function checkTypos(files) {
+  log('\n术语与笔误');
+
+  const before = failed;
+  for (const file of files) {
+    if (isHistorical(file)) continue;
+    const content = readFileSync(file, 'utf8');
+    for (const [pattern, reason] of KNOWN_TYPOS) {
+      const match = content.match(pattern);
+      if (match) fail(`${relative(root, file)}: "${match[0]}" — ${reason}`);
+    }
+  }
+  if (failed === before) pass('未发现已知笔误');
+}
+
+// ------------------------------------------------------ 8. skill 引用完整
 function checkSkillReferences() {
   log('\nSkill 引用文件');
 
@@ -255,6 +321,8 @@ checkCommands(files);
 checkStale(files);
 checkTone(files);
 checkIndex();
+checkRepetition(files);
+checkTypos(files);
 checkSkillReferences();
 
 log('');

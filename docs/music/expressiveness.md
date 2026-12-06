@@ -14,14 +14,14 @@ Pattern → queryArc() → Hap[] → 过滤/转换 → MusicEvent[] → superdou
                       限制产生在这里
 ```
 
-## 不再限制：函数可用性
+## 函数可用性：不受限
 
 `@musickit/strudel` **整包重导出** `@strudel/core`，实测 910 个导出全部可达
-（含 `every`、`jux`、`rev`、`sometimesBy`、`degradeBy` 等），另加 16 个
-MusicKit 自己的适配函数，共 926 个。
+（含 `every`、`jux`、`rev`、`sometimesBy`、`degradeBy` 等），另加 16 个 MusicKit
+自己的适配函数，共 926 个。
 
-**唯一被覆盖的是 `withSeed`**：裸 Strudel 版本只接受函数 `(seed) => seed`，
-传数字会静默产生空 pattern。`@musickit/strudel` 的版本接受数字。
+**唯一被覆盖的是 `withSeed`**：裸 Strudel 版本只接受函数 `(seed) => seed`，传数字
+会静默产生空 pattern。`@musickit/strudel` 的版本接受数字。
 
 ```ts
 import { note, withSeed, every, jux, rev } from '@musickit/strudel';
@@ -29,8 +29,8 @@ import { note, withSeed, every, jux, rev } from '@musickit/strudel';
 withSeed(42, note('c4 e4').s('triangle').every(4, rev))
 ```
 
-此前这里只重导出 17 个函数，本意是「够用」，实际效果是让人误以为框架只支持
-这些，从而限制了音乐表达。规格要求不建立封闭的音乐 DSL，因此改为整包重导出。
+手挑函数清单会让人误以为框架只支持那些，从而限制音乐表达；规格要求不建立封闭的
+音乐 DSL，因此保持整包重导出。`packages/strudel/test/surface.test.ts` 锁定这一点。
 
 ## 限制一：参数键名会被改写
 
@@ -107,12 +107,10 @@ note('c4').lpf(note('400 4000')).queryArc(0, 1)[0].value
 
 ## 限制七：SuperDough 是渲染器
 
-最终声音由 superdough 合成。Strudel 支持的每个参数都能到达它，
-但超出 superdough 能力的效果（如任意 AudioWorklet）需要扩展渲染层。
+最终声音由 superdough 合成。Strudel 支持的每个参数都能到达它，但超出 superdough
+能力的效果（如任意 AudioWorklet）需要扩展渲染层。
 
----
-
-## 实际影响评估
+## 实际影响
 
 | 场景 | 是否受限 |
 | --- | --- |
@@ -123,9 +121,8 @@ note('c4').lpf(note('400 4000')).queryArc(0, 1)[0].value
 | 曲中变速、拍号变化 | 受限 |
 | 微分音、非标准音高 | 需绕开 MIDI 导出 |
 
-**结论**：常规音乐创作不受表达限制。受限的是元数据层面——
-事件列表、钢琴卷帘、MIDI 导出无法反映调制与连续变化，
-但渲染出的音频是完整的。
+**常规音乐创作不受表达限制。** 受限的是元数据层面——事件列表、钢琴卷帘、MIDI
+导出无法反映调制与连续变化，但渲染出的音频是完整的。可视化受限不影响音频可播放。
 
 ## 相关
 
