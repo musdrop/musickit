@@ -1,0 +1,15 @@
+{
+  "name": "example-multitrack-song",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MusicKit example: a multi-section song",
+  "scripts": {
+    "check": "musickit check",
+    "render": "musickit render midnight-drive --stems"
+  },
+  "dependencies": {
+    "@musickit/core": "workspace:*",
+    "@musickit/strudel": "workspace:*"
+  }
+}

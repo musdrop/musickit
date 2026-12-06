@@ -1,0 +1,25 @@
+{
+  "name": "musickit-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "clean": "pnpm -r --filter \"./packages/**\" run clean && node -e \"require('node:fs').rmSync('*.tsbuildinfo',{force:true})\"",
+    "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
+    "test": "pnpm -r --filter \"./packages/**\" test",
+    "test:watch": "pnpm -r --parallel --filter \"./packages/**\" test --watch",
+    "verify": "node scripts/verify.mjs",
+    "release:check": "node scripts/release-check.mjs",
+    "version:packages": "node scripts/version.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

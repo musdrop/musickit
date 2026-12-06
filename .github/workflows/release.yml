@@ -1,0 +1,74 @@
+name: Release
+
+# Publishing is a manual, deliberate act: it uploads six interlinked packages,
+# and a partial release is worse than none. Trigger from the Actions UI after
+# merging a version bump, never automatically on tag.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (build + install-check, no upload)'
+        type: boolean
+        default: true
+      dist_tag:
+        description: 'npm dist-tag (e.g. latest, next)'
+        type: string
+        default: 'latest'
+      confirm:
+        description: 'Type "publish" to confirm a real upload'
+        type: string
+        default: ''
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the tag
+      id-token: write # for npm provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Guard a real publish behind explicit confirmation
+        if: ${{ !inputs.dry_run && inputs.confirm != 'publish' }}
+        run: |
+          echo "::error::Refusing to publish: set dry_run=false AND type 'publish' in confirm."
+          exit 1
+
+      - name: Verify
+        run: pnpm verify
+
+      - name: Read version
+        id: version
+        run: echo "value=$(node -p "require('./packages/core/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          # Provenance requires publishing from CI with OIDC; pnpm forwards it.
+          NPM_CONFIG_PROVENANCE: 'true'
+        run: node scripts/publish.mjs --tag ${{ inputs.dist_tag }}
+
+      - name: Dry run
+        if: ${{ inputs.dry_run }}
+        run: node scripts/publish.mjs --dry-run
+
+      - name: Tag the release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "v${{ steps.version.outputs.value }}"
+          git push origin "v${{ steps.version.outputs.value }}"

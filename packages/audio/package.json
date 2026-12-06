@@ -1,0 +1,49 @@
+{
+  "name": "@musickit/audio",
+  "version": "0.1.0",
+  "description": "Headless Web Audio bootstrap, sample loading and analysis primitives",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "license": "AGPL-3.0-or-later",
+  "keywords": [
+    "music",
+    "audio",
+    "web-audio",
+    "superdough",
+    "offline-rendering"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/musickit-dev/musickit.git",
+    "directory": "packages/audio"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"const fs=require(`\"node:fs`\");for(const f of [`\"dist`\",`\"tsconfig.build.tsbuildinfo`\"])fs.rmSync(f,{recursive:true,force:true})\"",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm run build"
+  },
+  "dependencies": {
+    "@musickit/core": "workspace:*",
+    "node-web-audio-api": "2.3.0",
+    "superdough": "1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}
