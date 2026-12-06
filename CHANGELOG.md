@@ -8,10 +8,53 @@
 ## [未发布]
 
 ### 计划中
-- Music Studio：浏览器时间轴、钢琴卷帘、波形、播放控制
 - 采样资源清单与注册接口接入项目
 - 种子化混响脉冲响应，使 WAV 渲染可逐字节复现
 - 内容寻址缓存 `.musickit/cache/`
+- Studio 波形显示（`waveformFor()` 已实现，界面未接）
+- Studio 前端交互测试（需要 jsdom 或 Playwright）
+
+## [0.2.0] - 2026-12-06
+
+Phase 2（Web Studio）完成。
+
+### 新增
+
+**Music Studio（`@musickit/studio`）**
+- 中文 Web 界面，四个区域：播放控制、项目浏览器、多轨时间轴、检查器
+- 时间轴与钢琴卷帘用 Canvas 2D 绘制，展示的是真实音乐事件而非虚构 Clip
+- 播放指针读自 `<audio>` 时钟，不用 `setInterval` 累加（避免视听漂移）
+- M/S 试听开关，只影响监听不修改源码
+- SSE 推送文件变化；编译失败时保留上一次有效版本
+- 音频在 Node 侧渲染、浏览器只播放，保证试听与导出同源
+
+**CLI 新增命令**
+- `musickit studio` 启动 Web 界面
+- `musickit instruments` 列出可用合成器音色
+- `musickit samples` 列出本地采样文件
+- `musickit inspect --symbolic` 符号分析（事件密度、静音小节）
+
+**模板从 1 个增至 4 个**
+- `lofi`、`electronic`、`sound-design`，均实测渲染通过
+
+**示例从 1 个增至 3 个**
+- `cinematic-score`（32 小节影视配乐）、`procedural-sfx`（程序化音效）
+
+### 修复
+
+- **热更新失效**：给入口 URL 加时间戳无法绕过 ESM 缓存，因为子模块 URL
+  未变。改为子进程加载（全新模块图）。此前表现为「改了代码界面不更新、
+  写坏了也不报错」
+- **Studio UI 静默 404**：`build.mjs` 硬编码调用 `tsc`，而 studio 需要
+  `vite build` + `tsc`。改为执行各包自己的 `build` 脚本
+- **构建产物校验**改为读取 `package.json` 的 `main`，不再假设 `dist/index.js`
+- **vite 的 `emptyOutDir`** 只清 `dist/client`，避免删掉 tsc 的 `dist/server`
+- 脚手架依赖清单与打包顺序补上 `@musickit/studio`
+
+### 变更
+
+- 版权署名确定为 hujinhui，写入 LICENSE、各 `package.json` 的 `author`
+  与 README
 
 ## [0.1.0] - 2026-12-06
 
@@ -59,5 +102,6 @@
 - 仅支持固定 BPM 与单一拍号
 - `integratedLufs` 为未加权 RMS 近似值，非 BS.1770 认证测量
 
-[未发布]: https://github.com/musickit-dev/musickit/compare/v0.1.0...HEAD
+[未发布]: https://github.com/musickit-dev/musickit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/musickit-dev/musickit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/musickit-dev/musickit/releases/tag/v0.1.0

@@ -28,7 +28,7 @@ npx create-musickit my-music
 cd my-music
 npm run check      # 校验项目
 npm run render     # 渲染音频（含分轨）
-npm run verify     # 校验 + 渲染 + 分析
+npm run studio     # 打开 Web Studio 试听
 ```
 
 生成的 `out/` 目录里会有：
@@ -45,6 +45,14 @@ out/
 ```
 
 需要 Node.js **22 或更高**（依赖原生 TypeScript 支持，无需构建步骤）。
+
+### 四种模板
+
+```bash
+npx create-musickit my-song --template lofi          # Lo-fi：慢速、混响、随机掉拍
+npx create-musickit my-song --template electronic    # 电子：四踩底鼓、Euclid 节奏
+npx create-musickit my-song --template sound-design  # 声音设计：程序化音效
+```
 
 ---
 
@@ -102,19 +110,35 @@ MusicKit 负责作品注册、轨道身份、时长、曲式元数据和渲染�
 ## 命令行
 
 ```
+musickit studio             打开 Web Studio 试听
 musickit check              校验项目
 musickit list               列出作品
-musickit inspect <id>       查看结构与事件统计
+musickit inspect <id>       查看结构与事件统计（--symbolic 加符号分析）
 musickit events <id>        查询指定小节的音符
 musickit render <id>        渲染 WAV（--stems 带分轨）
 musickit export <id>        导出 MIDI
 musickit analyze <wav>      分析峰值 / RMS / 削波 / 静音
+musickit instruments        列出可用合成器音色
+musickit samples            列出本地采样
 musickit doctor             检查运行环境
 ```
 
 **所有命令都支持 `--json`。** JSON 模式下 stdout 只有结构化结果，
 日志走 stderr，失败时返回非零退出码和稳定的 `error.type`。
 这是让 agent 可靠解析输出的前提。
+
+## Music Studio
+
+```bash
+npx musickit studio
+```
+
+浏览器里查看多轨时间轴、钢琴卷帘、试听播放。**不是编辑器**——所有修改仍然
+通过改代码完成。修改 `src/` 下的文件后界面自动更新；编译失败时保留上一次
+有效版本，不会崩。
+
+音频在 Node 侧渲染、浏览器只负责播放，保证「试听听到的」和「导出得到的」
+是同一个东西。详见 [docs/studio.md](docs/studio.md)。
 
 ---
 
@@ -127,6 +151,7 @@ musickit doctor             检查运行环境
 | `@musickit/audio` | 无头 Web Audio 引导、采样加载、分析原语 |
 | `@musickit/renderer` | 离线渲染、WAV 编码、分轨导出 |
 | `@musickit/analyzer` | 符号分析与音频分析 |
+| `@musickit/studio` | Web Studio（时间轴、钢琴卷帘、播放器） |
 | `@musickit/cli` | 命令行界面 |
 | `create-musickit` | 项目脚手架 |
 
@@ -169,28 +194,28 @@ pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
 
 ## 项目状态
 
-**Phase 0–4 已完成，Phase 2（Web Studio）未开始。**
+**Phase 0–4 已完成。**
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | 0 | 核心技术验证（Strudel、离线渲染） | ✅ |
 | 1 | Composition SDK + Strudel 适配 + Render Plan | ✅ |
-| 2 | Music Studio（时间轴、钢琴卷帘、播放器） | ⬜ |
+| 2 | Music Studio（时间轴、钢琴卷帘、播放器） | ✅ |
 | 3 | 渲染、WAV、MIDI、分轨、分析 | ✅ |
 | 4 | Agent 工具链（AGENTS.md、Skill、文档） | ✅ |
 
-CLI、SDK、渲染器、分析器和脚手架都能用，有 99 个测试。
-**Web Studio 还没做**，所以目前没有图形界面，只能通过命令行。
+8 个包、120 个测试、4 个模板、3 个示例，全部实测可渲染。
 
----
+**还没做的**：Studio 的波形显示（数据层已实现）、种子化混响（WAV 逐字节可复现）、
+内容寻址缓存、Studio 前端交互测试。
 
 ## 路线图
 
-- **Music Studio** — 浏览器里的时间轴、钢琴卷帘、波形、播放控制
-  （所需数据和渲染原语已经具备）
-- **采样资源管理** — `public/samples/` 的加载已实现，尚未接入项目清单
+- **Studio 波形视图** — `waveformFor()` 已就绪，只差界面接入
 - **种子化混响** — 让 WAV 渲染也逐字节可复现
-- **内容寻址缓存** — `.musickit/cache/`
+- **内容寻址缓存** — 按 revision 复用渲染结果
+- **采样资源清单** — `public/samples/` 的加载已实现，尚未接入项目清单
+- **动态 BPM 与拍号变化** — 当前为固定值（规格 §7.5 的阶段性限制）
 
 ---
 

@@ -22,7 +22,7 @@ pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
 
 ```bash
 pnpm typecheck   # 类型检查（不需要先构建）
-pnpm test        # 99 个测试
+pnpm test        # 120 个测试
 pnpm build       # 按依赖顺序构建 6 个包
 ```
 
