@@ -47,6 +47,48 @@ function resolveStudioDist(): string | undefined {
   return undefined;
 }
 
+/**
+ * 确保前端产物存在，必要时现场构建一次。
+ *
+ * 服务端是源码直跑的，但浏览器无法执行 `.tsx`，前端必须先由 Vite 打成 bundle。
+ * 这件事过去由发布流程里的构建步骤保证；去掉构建步骤后就没人做了——表现是
+ * `npm run dev` 打开页面 404，而终端一切正常，很难判断问题出在哪。
+ *
+ * 产物落在 `packages/studio/dist/client`（已 gitignore），只构建一次。
+ */
+async function ensureStudioAssets(rootDir: string): Promise<string> {
+  const existing = resolveStudioDist();
+  if (existing) return existing;
+
+  const studioDir = join(rootDir, 'packages', 'studio');
+  const viteBin = join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
+
+  if (!existsSync(studioDir) || !existsSync(viteBin)) {
+    throw new CliError(ErrorType.INTERNAL_ERROR, 'Studio 前端产物不存在，且无法就地构建。', {
+      hint: '在仓库根运行 `npm run build:studio`，或确认 node_modules 已安装。',
+    });
+  }
+
+  process.stdout.write('  首次启动：正在构建 Studio 前端…\n');
+
+  const { spawnSync } = await import('node:child_process');
+  const result = spawnSync(process.execPath, [viteBin, 'build'], {
+    cwd: studioDir,
+    stdio: 'inherit',
+  });
+
+  if (result.status !== 0) {
+    throw new CliError(ErrorType.INTERNAL_ERROR, 'Studio 前端构建失败，见上方输出。');
+  }
+
+  const built = resolveStudioDist();
+  if (!built) {
+    throw new CliError(ErrorType.INTERNAL_ERROR, '构建完成但没有找到 dist/client/index.html。');
+  }
+
+  return built;
+}
+
 export async function startStudio(snapshot: WorksSnapshot, options: StudioOptions): Promise<void> {
   // 动态导入：只有真的启动 Studio 时才加载 React 生态的依赖，
   // 不影响 `musickit check` 等命令的启动速度。
@@ -148,7 +190,49 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
       return wav;
     },
 
-    staticDir: resolveStudioDist(),
+    staticDir: await ensureStudioAssets(snapshot.rootDir),
+
+    // 波形取自磁盘上已渲染的 WAV。用与 renderWav 相同的缓存文件名规则，
+    // 所以「刚播放过的作品」立刻就有波形，没渲染过的返回 null。
+    waveformFor: async (compositionId: string) => {
+      const entry = cache.get(compositionId);
+      if (!entry) return null;
+
+      const safeName = compositionId.replaceAll('/', '-');
+      const wavPath = join(
+        snapshot.rootDir,
+        '.musickit',
+        'cache',
+        `${safeName}-${entry.data['revision'] as string}.wav`,
+      );
+      if (!existsSync(wavPath)) return null;
+
+      const { decodeWav } = await import('@musickit/analyzer');
+      const decoded = decodeWav(readFileSync(wavPath));
+
+      // 缩到固定点数：前端只用来画缩略图，传整段采样没有意义。
+      const buckets = 800;
+      const bucketSize = Math.max(1, Math.ceil(decoded.frames / buckets));
+      const points: Array<{ min: number; max: number }> = [];
+
+      for (let b = 0; b < buckets; b++) {
+        const start = b * bucketSize;
+        if (start >= decoded.frames) break;
+        const end = Math.min(decoded.frames, start + bucketSize);
+        let min = 0;
+        let max = 0;
+        for (const channel of decoded.channels) {
+          for (let i = start; i < end; i++) {
+            const v = channel[i]!;
+            if (v < min) min = v;
+            if (v > max) max = v;
+          }
+        }
+        points.push({ min, max });
+      }
+
+      return points;
+    },
   });
 
   const { url } = await server.listen();

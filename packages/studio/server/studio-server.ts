@@ -27,6 +27,15 @@ export interface StudioServerOptions {
   readonly compile: (loaded: unknown) => Promise<StudioPayload>;
   /** 渲染指定作品为 WAV。 */
   readonly renderWav: (compositionId: string) => Promise<Uint8Array>;
+  /**
+   * 波形峰值点（可选）。
+   *
+   * 不作为必填项：自定义后端可能只有「能出声」而没有波形能力。缺失时路由返回
+   * 501 而不是让整个 Studio 起不来——这正是能力降级的要求。
+   */
+  readonly waveformFor?: (
+    compositionId: string,
+  ) => Promise<ReadonlyArray<{ min: number; max: number }> | null>;
   /** 可选：前端静态资源目录（生产模式）。 */
   readonly staticDir?: string;
 }
@@ -89,7 +98,7 @@ const MIME: Record<string, string> = {
 };
 
 export function createStudioServer(options: StudioServerOptions) {
-  const { rootDir, loadProject, compile, renderWav, staticDir } = options;
+  const { rootDir, loadProject, compile, renderWav, waveformFor, staticDir } = options;
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -115,6 +124,26 @@ export function createStudioServer(options: StudioServerOptions) {
         const id = decodeURIComponent(path.slice('/api/render/'.length));
         const wav = await renderWav(id);
         sendBytes(res, 200, wav, 'audio/wav');
+        return;
+      }
+
+      // 波形峰值：时间轴上给采样轨画缩略波形。
+      //
+      // 401 个点的数组比整段 WAV 小三个数量级，前端不需要下载音频就能画图。
+      // 返回值属于某个 revision，前端据此判断是否与当前事件数据同源。
+      if (path.startsWith('/api/waveform/')) {
+        if (!waveformFor) {
+          sendJson(res, 501, { ok: false, error: '该后端未提供波形能力' });
+          return;
+        }
+        const id = decodeURIComponent(path.slice('/api/waveform/'.length));
+        const points = await waveformFor(id);
+        if (!points) {
+          // 还没有渲染过该作品：这不是错误，只是暂时没有波形
+          sendJson(res, 404, { ok: false, error: '尚未渲染，暂无波形数据' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, revision: currentRevision, data: points });
         return;
       }
 

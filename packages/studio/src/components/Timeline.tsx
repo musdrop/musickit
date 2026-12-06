@@ -40,6 +40,35 @@ export function Timeline({ composition, selectedTrackId, onSelectTrack, transpor
   const width = LABEL_WIDTH + composition.bars * zoom;
   const height = RULER_HEIGHT + composition.tracks.length * LANE_HEIGHT;
 
+  // ---------------------------------------------------------------- 波形
+  // 渲染完成后再取：波形接口读的是磁盘上已渲染的 WAV，先取只会拿到 404。
+  const [waveform, setWaveform] = useState<
+    ReadonlyArray<{ min: number; max: number }> | null
+  >(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setWaveform(null);
+
+    void (async () => {
+      try {
+        const response = await fetch(`/api/waveform/${encodeURIComponent(composition.id)}`);
+        // 404 = 尚未渲染，不是错误，只是暂时没有波形可画
+        if (!response.ok) return;
+        const body = (await response.json()) as {
+          data?: ReadonlyArray<{ min: number; max: number }>;
+        };
+        if (!cancelled && body.data && body.data.length > 0) setWaveform(body.data);
+      } catch {
+        // 波形是可选增强，取不到不影响试听与事件显示
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [composition.id, composition.revision]);
+
   // ------------------------------------------------------------------ 绘制
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -60,9 +89,9 @@ export function Timeline({ composition, selectedTrackId, onSelectTrack, transpor
     drawSections(ctx, composition, zoom);
     drawGrid(ctx, composition, zoom, height);
     drawRuler(ctx, composition, zoom);
-    drawTracks(ctx, composition, zoom, selectedTrackId);
+    drawTracks(ctx, composition, zoom, selectedTrackId, waveform);
     drawPlayhead(ctx, state.currentTime, secondsPerBar, zoom, height);
-  }, [composition, zoom, selectedTrackId, state.currentTime, secondsPerBar, width, height]);
+  }, [composition, zoom, selectedTrackId, state.currentTime, secondsPerBar, width, height, waveform]);
 
   function handleClick(event: React.MouseEvent<HTMLDivElement>): void {
     const container = containerRef.current;
@@ -197,6 +226,7 @@ function drawTracks(
   composition: StudioComposition,
   zoom: number,
   selectedTrackId: string | null,
+  waveform: ReadonlyArray<{ min: number; max: number }> | null,
 ): void {
   composition.tracks.forEach((track, index) => {
     const laneY = RULER_HEIGHT + index * LANE_HEIGHT;
@@ -224,6 +254,47 @@ function drawTracks(
     const events = composition.events.filter((e) => e.trackId === track.id);
     drawEvents(ctx, events, laneY, zoom, track);
   });
+
+  // 整轨波形铺在事件下方，作为「实际声音」的参考。
+  // 它是整首混音而不是单轨——单轨波形需要单独渲染每条分轨，代价太大。
+  if (waveform && waveform.length > 0) {
+    drawWaveform(ctx, waveform, composition, zoom);
+  }
+}
+
+/**
+ * 在轨道区底部画一条整轨波形。
+ *
+ * 波形来自实际渲染的 WAV，不是装饰：没有渲染过就没有波形（接口返回 404），
+ * 界面不画假数据。
+ */
+function drawWaveform(
+  ctx: CanvasRenderingContext2D,
+  points: ReadonlyArray<{ min: number; max: number }>,
+  composition: StudioComposition,
+  zoom: number,
+): void {
+  const width = composition.bars * zoom;
+  const baseline = RULER_HEIGHT + composition.tracks.length * LANE_HEIGHT - 6;
+  const amplitude = 5;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+
+  // 时间轴按小节铺满，而波形覆盖整段音频（含尾音），所以按桶索引直接映射到
+  // 可视宽度，不按小节换算。
+  const step = width / points.length;
+  for (let i = 0; i < points.length; i++) {
+    const x = LABEL_WIDTH + i * step;
+    const point = points[i]!;
+    ctx.moveTo(x, baseline - point.max * amplitude);
+    ctx.lineTo(x, baseline - point.min * amplitude);
+  }
+
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawEvents(

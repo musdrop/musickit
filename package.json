@@ -14,6 +14,7 @@
   ],
   "scripts": {
     "dev": "node packages/cli/bin/musickit.js studio",
+    "build:studio": "node scripts/build-studio.mjs",
     "check": "node packages/cli/bin/musickit.js check",
     "list": "node packages/cli/bin/musickit.js list",
     "inspect": "node packages/cli/bin/musickit.js inspect",
