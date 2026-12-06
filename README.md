@@ -46,6 +46,15 @@ out/
 
 需要 Node.js **22 或更高**（依赖原生 TypeScript 支持，无需构建步骤）。
 
+Linux 还需要音频运行时库（`node-web-audio-api` 的原生模块依赖）：
+
+```bash
+sudo apt-get install -y libasound2t64 libpipewire-0.3-0 libjack-jackd2-0
+```
+
+缺少这些库时，加载原生模块会抛 `libpipewire-0.3.so.0: cannot open shared object file`。
+macOS 与 Windows 无需额外安装。
+
 ### 四种模板
 
 ```bash

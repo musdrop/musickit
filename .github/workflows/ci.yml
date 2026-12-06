@@ -18,14 +18,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows is included deliberately: the primary development environment
-        # for this project is Windows, and path/shell differences have already
-        # caused real bugs here.
+        # Windows 在矩阵中是有意为之：本项目的主要开发环境是 Windows，
+        # 路径与 shell 差异已经在此产生过真实缺陷。
         os: [ubuntu-latest, windows-latest]
         node: [22, 24]
 
     steps:
       - uses: actions/checkout@v4
+
+      # node-web-audio-api 的 Linux 二进制动态链接 pipewire 与 ALSA。
+      # 缺少这些库时加载原生模块抛 ENOENT，表现为音频测试整组失败。
+      - name: Install Linux audio libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 \
+            libpipewire-0.3-0 \
+            libjack-jackd2-0
 
       - uses: pnpm/action-setup@v4
 
@@ -43,13 +53,15 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Docs consistency
+        run: pnpm check:docs
+
       - name: Build
         run: pnpm build
 
       - name: Release check (pack + install into clean project)
-        # This is the job that actually protects the npm release: it proves the
-        # tarballs install and import. Everything above can pass while the
-        # published package is broken.
+        # 这是真正保护 npm 发布的一步：证明 tarball 可安装、可导入。
+        # 上面的步骤全部通过时，发布的包仍可能是坏的。
         run: pnpm release:check
 
   example:
@@ -57,6 +69,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux audio libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 \
+            libpipewire-0.3-0 \
+            libjack-jackd2-0
 
       - uses: pnpm/action-setup@v4
 
