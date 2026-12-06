@@ -27,7 +27,10 @@ import { compileComposition } from '@musickit/strudel';
 import { analyzeSymbolic } from '@musickit/analyzer';
 
 export interface StudioComposition {
+  /** 完整标识 `<work-id>/<composition-id>`。 */
   readonly id: string;
+  /** 所属作品目录名。 */
+  readonly workId: string;
   readonly title: string;
   readonly bpm: number;
   readonly bars: number;
@@ -82,6 +85,11 @@ function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
+/** 缓存文件名：作品标识里的 `/` 不能出现在文件名里。 */
+function cacheName(compositionId: string, revision: string): string {
+  return `${compositionId.replaceAll('/', '-')}-${revision}.wav`;
+}
+
 /** 把项目编译成 Studio 需要的结构。 */
 export async function loadStudioProject(
   loadProject: () => Promise<{ rootDir: string; project: { compositions: readonly any[] } }>,
@@ -109,8 +117,10 @@ export async function loadStudioProject(
 
     if (!plan) continue;
 
+    const workId = (composition as { workId?: string }).workId ?? '';
     compositions.push({
-      id: composition.id,
+      id: workId ? `${workId}/${composition.id}` : composition.id,
+      workId,
       title: composition.title,
       bpm: composition.bpm,
       bars: composition.bars,
@@ -161,7 +171,7 @@ export async function renderForStudio(
 
   const dir = cacheDir(project.rootDir);
   ensureDir(dir);
-  const wavPath = join(dir, `${compositionId}-${composition.revision}.wav`);
+  const wavPath = join(dir, cacheName(compositionId, composition.revision));
 
   if (existsSync(wavPath)) {
     return { wav: readFileSync(wavPath), cached: true, revision: composition.revision };
@@ -184,7 +194,7 @@ export async function waveformFor(
   if (!composition) return null;
 
   const dir = cacheDir(project.rootDir);
-  const wavPath = join(dir, `${compositionId}-${composition.revision}.wav`);
+  const wavPath = join(dir, cacheName(compositionId, composition.revision));
   if (!existsSync(wavPath)) return null;
 
   // 动态导入：只在确实需要波形时才加载解码器。

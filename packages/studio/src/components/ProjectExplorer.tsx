@@ -1,8 +1,10 @@
 /**
  * 左侧项目浏览器（规格 §11.1）。
  *
- * 显示全部作品与当前作品的轨道。轨道行带 M/S 按钮，只影响试听，
- * 不改源码（规格 §11.5）。
+ * 显示全部作品与当前作品的轨道。作品标识是 `<work-id>/<composition-id>`，
+ * 所以不同作品目录可以有同名 Composition 而不冲突。
+ *
+ * 轨道行带 M/S 按钮，只影响试听，不改源码（规格 §11.5）。
  */
 
 import type { StudioComposition } from '../store.ts';
@@ -18,23 +20,39 @@ export function ProjectExplorer({ compositions, activeId, onSelect }: Props) {
   const { muted, soloed, toggleMute, toggleSolo } = useStudioStore();
   const active = compositions.find((c) => c.id === activeId);
 
+  // 按作品目录分组：一个目录可以有多个 Composition（主版本、纯伴奏等）
+  const groups = new Map<string, StudioComposition[]>();
+  for (const composition of compositions) {
+    const key = composition.workId || '(根)';
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(composition);
+    else groups.set(key, [composition]);
+  }
+
   return (
     <aside className="explorer">
       <section className="explorer-section">
         <h2>作品</h2>
         <ul className="composition-list">
-          {compositions.map((composition) => (
-            <li key={composition.id}>
-              <button
-                type="button"
-                className={`composition-item ${composition.id === activeId ? 'is-active' : ''}`}
-                onClick={() => onSelect(composition.id)}
-              >
-                <span className="composition-name">{composition.title}</span>
-                <span className="composition-sub">
-                  {composition.tracks.length} 轨 · {composition.bars} 小节
-                </span>
-              </button>
+          {[...groups].map(([workId, items]) => (
+            <li key={workId}>
+              <div className="composition-group-title">{workId}</div>
+              <ul className="composition-group">
+                {items.map((composition) => (
+                  <li key={composition.id}>
+                    <button
+                      type="button"
+                      className={`composition-item ${composition.id === activeId ? 'is-active' : ''}`}
+                      onClick={() => onSelect(composition.id)}
+                    >
+                      <span className="composition-name">{composition.title}</span>
+                      <span className="composition-sub">
+                        {composition.tracks.length} 轨 · {composition.bars} 小节
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </li>
           ))}
         </ul>

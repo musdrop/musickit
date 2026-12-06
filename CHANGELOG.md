@@ -7,16 +7,46 @@
 
 ## [未发布]
 
-### 计划中
-- 采样资源清单与注册接口接入项目
-- 种子化混响脉冲响应，使 WAV 渲染可逐字节复现
-- 内容寻址缓存 `.musickit/cache/`
-- Studio 波形显示（`waveformFor()` 已实现，界面未接）
-- Studio 前端交互测试（需要 jsdom 或 Playwright）
+### 变更
+
+- **交付形式：仓库即模板。** 框架实现与音乐工程合并到同一个仓库，克隆后
+  `npm install` + `npm run dev` 即可创作。不再需要生成独立用户项目。
+- **包管理迁移到 npm workspaces。** 移除 pnpm workspace 与 `workspace:*`
+  协议，内部依赖使用 `"*"`。
+- **移除构建步骤。** 各包 `exports` 直接指向 `src/index.ts`，Node 22+ 原生
+  执行 TypeScript。删除 `dist/`、per-package tsconfig、`scripts/build.mjs`、
+  `tsconfig.base.json`、`tsconfig.typecheck.json`、`vitest.shared.ts` 的别名。
+- **新增 `works/` 作品目录与自动发现。** 一个目录一个作品，入口
+  `works/<work-id>/index.ts`；新增或删除目录即完成注册与注销，不需要维护
+  全局注册表。作品完整标识为 `<work-id>/<composition-id>`。
+- **新增 `shared/`** 存放跨作品复用的乐器、效果、模式与采样。
+- **移除 `create-musickit` 脚手架与 `templates/`。** 仓库本身就是模板。
+- **移除 npm 发布链路。** 删除 `scripts/` 下的 build / pack / publish /
+  version / release-check / scaffold-check，各包标记 `private`，改为 Git 标签交付。
+- **`@musickit/strudel` 整包重导出 `@strudel/core`。** 实测 910 个导出全部
+  可达，仅 `withSeed` 被覆盖。此前只重导出 17 个函数，会让人误以为框架只支持
+  这些，从而限制音乐表达。
+- **`Pattern` 类型开放链式方法。** `types/strudel.d.ts` 不再把可用方法写成
+  清单，未声明的 Strudel 方法不再报类型错误。
+- **`works/` 下作品从 3 个示例与 4 个模板合并为 7 个作品目录、8 首作品**，
+  全部实测渲染无削波。
+- 版权署名改为 musdrop。
+- `docs/` 拆分为 `docs/music/` 与 `docs/development/`。
+- 渲染输出改为按作品隔离：`out/<work-id>/<composition-id>.wav`。
+
+### 新增
+
+- 根目录 npm scripts 作为统一入口，覆盖 Studio、检查、渲染、分析与导出。
+- `npm run clean` 清理 `out/` 与 `.musickit/cache/`。
+- `scripts/typecheck.mjs`：单份 tsconfig 的全仓库类型检查。
+- `CLAUDE.md` 作为只读取 `AGENTS.md` 的兼容入口。
+- 三层 Agent 指令：根 `AGENTS.md`（任务路由）、`works/AGENTS.md`（创作规范）、
+  `packages/AGENTS.md`（框架开发规范）。
+- 作品 `procedural-sfx/ui-clicks`：同一目录下注册两个 Composition 的示例。
 
 ## [0.2.0] - 2026-12-06
 
-Phase 2（Web Studio）完成。
+Web Studio 完成。
 
 ### 新增
 
@@ -34,31 +64,17 @@ Phase 2（Web Studio）完成。
 - `musickit samples` 列出本地采样文件
 - `musickit inspect --symbolic` 符号分析（事件密度、静音小节）
 
-**模板从 1 个增至 4 个**
-- `lofi`、`electronic`、`sound-design`，均实测渲染通过
-
-**示例从 1 个增至 3 个**
-- `cinematic-score`（32 小节影视配乐）、`procedural-sfx`（程序化音效）
-
 ### 修复
 
 - **热更新失效**：给入口 URL 加时间戳无法绕过 ESM 缓存，因为子模块 URL
   未变。改为子进程加载（全新模块图）。此前表现为「改了代码界面不更新、
   写坏了也不报错」
-- **Studio UI 静默 404**：`build.mjs` 硬编码调用 `tsc`，而 studio 需要
-  `vite build` + `tsc`。改为执行各包自己的 `build` 脚本
-- **构建产物校验**改为读取 `package.json` 的 `main`，不再假设 `dist/index.js`
-- **vite 的 `emptyOutDir`** 只清 `dist/client`，避免删掉 tsc 的 `dist/server`
-- 脚手架依赖清单与打包顺序补上 `@musickit/studio`
-
-### 变更
-
-- 版权署名确定为 hujinhui，写入 LICENSE、各 `package.json` 的 `author`
-  与 README
+- **Studio UI 静默 404**：构建脚本硬编码调用 `tsc`，而 studio 需要
+  `vite build`。改为执行各包自己的 `build` 脚本
 
 ## [0.1.0] - 2026-12-06
 
-首个可用版本。Phase 0–4。
+首个可用版本。
 
 ### 新增
 
@@ -75,16 +91,6 @@ Phase 2（Web Studio）完成。
   音频分析（峰值、RMS、削波、静音、DC 偏移、立体声平衡）
 - `@musickit/cli`：`check` / `list` / `inspect` / `events` / `render` /
   `export` / `analyze` / `doctor`，全部支持 `--json`
-- `create-musickit`：项目脚手架，支持 registry / 本地链接 / tarball 三种依赖来源
-
-**文档与工具链**
-- `AGENTS.md` 与 `skills/musickit/`：面向 Coding Agent 的说明与 Skill
-- `docs/phase-0-validation.md`：核心技术验证报告
-- `docs/mixing.md`、`docs/reproducibility.md`：实测得出的行为说明
-- `docs/local-development.md`：本地开发与脚手架产物测试方法
-- `scripts/verify.mjs`：一条命令完成 typecheck → 测试 → 构建 → 渲染冒烟
-- `scripts/scaffold-check.mjs`：脚手架端到端验证（打包 → 创建 → 运行 → 断言音频）
-- `scripts/release-check.mjs`：发布前审计（打包装到干净项目并导入验证）
 
 ### 技术发现（影响使用方式）
 
@@ -97,7 +103,6 @@ Phase 2（Web Studio）完成。
 
 ### 已知限制
 
-- 无图形界面（Web Studio 未实现）
 - 无捆绑鼓组采样，示例中的鼓由合成器生成
 - 仅支持固定 BPM 与单一拍号
 - `integratedLufs` 为未加权 RMS 近似值，非 BS.1770 认证测量

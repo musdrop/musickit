@@ -17,7 +17,7 @@
 
 三音和弦的峰值约是单音的 3 倍，即 **+9.5 dB**。
 
-实测对照（`examples/multitrack-song`）：
+实测对照（`works/midnight-drive`）：
 
 | 轨道 | 声部数 | 需要的 `gainDb` | 实测峰值 |
 | --- | --- | --- | --- |
@@ -46,8 +46,8 @@
 ## 不要猜，要测
 
 ```bash
-npx musickit render my-song --stems
-npx musickit analyze out/stems/piano.wav --json
+npm run render -- my-song/main --stems
+npm run analyze -- out/my-song/stems/piano.wav --json
 ```
 
 看三个字段：

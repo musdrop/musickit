@@ -15,7 +15,7 @@
 <!-- 必须填写。运行了什么命令，结果如何。 -->
 
 ```bash
-pnpm verify
+npm run verify
 ```
 
 ```
@@ -25,17 +25,19 @@ pnpm verify
 如果涉及音频或渲染，另外说明：
 
 ```bash
-node scripts/scaffold-check.mjs
+npm run render -- midnight-drive/main --stems
+npm run analyze -- out/midnight-drive/main.wav
 ```
 
 ## 检查清单
 
-- [ ] 已运行 `pnpm verify` 且通过
+- [ ] 已运行 `npm run verify` 且通过
 - [ ] 新增行为有对应测试
-- [ ] 如果是行为上的「坑」，已同时更新 `AGENTS.md` 和测试
-- [ ] 没有提交 `dist/`、`out/` 或 `.release/` 等产物
+- [ ] 如果是行为上的「坑」，已同时更新 `packages/AGENTS.md` 和测试
+- [ ] 没有提交 `out/`、`.musickit/` 等产物
 - [ ] 如果是 API 变更，已更新 `CHANGELOG.md`
 - [ ] 如果改动了依赖结构，已核对许可证影响
+- [ ] 没有引入不必要的音乐表达限制
 
 ## 备注
 

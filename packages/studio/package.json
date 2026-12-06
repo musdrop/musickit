@@ -1,54 +1,28 @@
 {
   "name": "@musickit/studio",
   "version": "0.1.0",
-  "description": "MusicKit Web Studio — 时间轴、钢琴卷帘、波形与播放器",
+  "private": true,
+  "description": "Music Studio — 多轨时间轴、钢琴卷帘与播放器",
   "type": "module",
-  "license": "AGPL-3.0-or-later",
-  "author": {
-    "name": "hujinhui"
-  },
-  "keywords": ["music", "studio", "timeline", "piano-roll", "react"],
-  "engines": {
-    "node": ">=22"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/musdrop/musickit.git",
-    "directory": "packages/studio"
-  },
-  "files": ["dist", "server"],
   "exports": {
     ".": {
-      "types": "./dist/server/index.d.ts",
-      "import": "./dist/server/index.js"
+      "types": "./server/index.ts",
+      "import": "./server/index.ts"
     },
     "./server": {
-      "types": "./dist/server/index.d.ts",
-      "import": "./dist/server/index.js"
+      "types": "./server/index.ts",
+      "import": "./server/index.ts"
     }
   },
-  "main": "./dist/server/index.js",
-  "types": "./dist/server/index.d.ts",
-  "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "vite build && tsc -p tsconfig.build.json",
-    "clean": "node --eval \"const fs=require('node:fs');for(const f of ['dist','tsconfig.build.tsbuildinfo'])fs.rmSync(f,{recursive:true,force:true})\"",
-    "dev": "vite",
-    "test": "vitest run"
-  },
   "dependencies": {
-    "@musickit/core": "workspace:*",
-    "@musickit/strudel": "workspace:*",
-    "@musickit/analyzer": "workspace:*",
+    "@musickit/core": "*",
+    "@musickit/strudel": "*",
+    "@musickit/analyzer": "*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",

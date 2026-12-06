@@ -1,0 +1,50 @@
+# 许可证
+
+## 依赖许可
+
+| 包 | 版本 | 许可证 |
+| --- | --- | --- |
+| `@strudel/core` | 1.3.0 | AGPL-3.0-or-later |
+| `@strudel/mini` | 1.3.0 | AGPL-3.0-or-later |
+| `superdough` | 1.4.0 | AGPL-3.0-or-later |
+| `node-web-audio-api` | 2.3.0 | MIT |
+| `commander` | 12.x | MIT |
+| `zod` | 3.x | MIT |
+
+数据来自依赖树中各 `package.json` 的 `license` 字段。
+
+## 采用 AGPL-3.0-or-later 的原因
+
+MusicKit 直接 import Strudel 与 superdough，并组合为单一程序：
+Strudel 的 pattern 数据编译为 Render Plan，送入 superdough 的合成图，
+在同一进程内构成同一作品。
+
+相比之下，拆分 npm 包不构成隔离。整体被分发即触发 AGPL 的源码提供
+与下游许可条款，因此 MusicKit 采用相同许可证。
+
+### 具体义务
+
+- 分发 MusicKit 或基于它构建的产品，需以 AGPL 提供对应源码
+- **作为网络服务提供时触发 AGPL §13**：远程与之交互的用户必须能获得源码
+- 修改需以相同条款发布
+
+### 替代方案
+
+宽松许可证或闭源分发需要替换 Strudel/superdough 层。
+引擎隔离在 `@musickit/strudel` 包边界之后，替换该包即可。
+
+包装不构成隔离：必须实际移除 Strudel 依赖。
+
+## 音频素材
+
+采样、SoundFont 与多采样乐器有独立的版权与分发条款，与软件许可证无关。
+
+向 `shared/samples/` 或作品自己的 `assets/samples/` 添加文件前需记录来源、作者、
+许可证、是否允许再分发、文件哈希。
+
+当前版本不包含内置采样，作品中的打击乐由合成器生成。
+
+## 依赖升级时
+
+新增 `@strudel/*` 子包需逐个核验许可，该系列不保证统一。
+上游许可变更对未审计的项目是静默破坏。

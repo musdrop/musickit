@@ -45,11 +45,11 @@ musickit list --json
 ## `musickit inspect <composition>`
 
 ```bash
-musickit inspect midnight-drive --json
+musickit inspect midnight-drive/main --json
 ```
 
 ```json
-{ "id": "midnight-drive", "bpm": 96, "bars": 16, "durationSeconds": 40,
+{ "id": "main", "bpm": 96, "bars": 16, "durationSeconds": 40,
   "revision": "befcc7725a151646", "totalEvents": 423,
   "sections": [{ "id": "intro", "startBar": 0, "bars": 4, "endBar": 4 }],
   "tracks": [{ "id": "kick", "eventCount": 64, "pitchRange": [36, 36],
@@ -61,7 +61,7 @@ musickit inspect midnight-drive --json
 ## `musickit inspect --symbolic`
 
 ```bash
-musickit inspect my-song --symbolic --json
+musickit inspect my-song/main --symbolic --json
 ```
 
 在 `inspect` 之上附加符号分析。**不需要渲染音频**，成本很低，适合频繁调用。
@@ -84,7 +84,7 @@ musickit inspect my-song --symbolic --json
 ## `musickit events <composition>`
 
 ```bash
-musickit events midnight-drive --track piano --from-bar 16 --to-bar 24 --json
+musickit events midnight-drive/main --track piano --from-bar 8 --to-bar 12 --json
 ```
 
 小节区间是 **0 开始、左闭右开** `[from, to)`。`--limit`（默认 500）限制返回
@@ -96,11 +96,11 @@ musickit events midnight-drive --track piano --from-bar 16 --to-bar 24 --json
 ## `musickit render <composition>`
 
 ```bash
-musickit render midnight-drive                        # -> out/midnight-drive.wav
-musickit render midnight-drive --stems                # + out/stems/<轨>.wav
-musickit render midnight-drive --stem piano --stem bass
-musickit render midnight-drive --sample-rate 48000 --bit-depth 24 --tail 3
-musickit render midnight-drive --no-analyze
+musickit render midnight-drive/main                   # -> out/midnight-drive/main.wav
+musickit render midnight-drive/main --stems           # + out/midnight-drive/stems/<轨>.wav
+musickit render midnight-drive/main --stem piano --stem bass
+musickit render midnight-drive/main --sample-rate 48000 --bit-depth 24 --tail 3
+musickit render midnight-drive/main --no-analyze
 ```
 
 同时写出 `<名称>.analysis.json`。每个分轨在独立进程里渲染——这是硬性要求，
@@ -111,17 +111,17 @@ musickit render midnight-drive --no-analyze
 ## `musickit export <composition>`
 
 ```bash
-musickit export midnight-drive --format midi
+musickit export midnight-drive/main --format midi
 ```
 
-写出 `out/<id>.mid`：format 1、960 PPQ、每条轨一个 MIDI 轨，另加一条
+写出 `out/<work>/<id>.mid`：format 1、960 PPQ、每条轨一个 MIDI 轨，另加一条
 conductor 轨。只导出有音高的事件；纯采样触发与全部效果器都不包含在内，
 命令会报告跳过了多少个。
 
 ## `musickit analyze <file.wav>`
 
 ```bash
-musickit analyze out/midnight-drive.wav --json
+musickit analyze out/midnight-drive/main.wav --json
 ```
 
 报告 `peakDbfs`、`rmsDbfs`、`integratedLufs`（**近似值**——未加权 RMS，
@@ -152,7 +152,7 @@ musickit instruments --json
 musickit samples --json
 ```
 
-列出 `public/samples/` 下的本地音频文件。**返回空数组是正常的**——
+列出 `shared/samples/` 与 `works/<work>/assets/samples/` 下的本地音频文件。**返回空数组是正常的**——
 项目不捆绑采样，示例里的鼓由合成器生成。
 
 ```json

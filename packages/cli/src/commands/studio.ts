@@ -2,7 +2,7 @@
  * `musickit studio` — 启动本地 Studio。
  *
  * 职责是把三个东西接起来：
- *   1. CLI 已有的项目加载逻辑（避免 studio 依赖 cli）
+ *   1. 作品发现与加载（works 下每个目录的 index.ts）
  *   2. studio 的数据编译（Render Plan → 前端结构）
  *   3. Node 侧渲染（复用 @musickit/renderer，保证试听与导出同源）
  *
@@ -10,13 +10,11 @@
  * 而且双引擎会导致「试听和导出不一致」。
  */
 
-import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { RenderPlan } from '@musickit/core';
-import { compileComposition } from '@musickit/strudel';
-import type { LoadedProject } from '../project.ts';
-import { loadCompiledInChild } from '../project.ts';
+import type { WorksSnapshot } from '../project.ts';
+import { loadWorkSnapshotInChild } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
 
 export interface StudioOptions {
@@ -26,26 +24,20 @@ export interface StudioOptions {
 
 /** 找到 studio 包内前端产物。 */
 function resolveStudioDist(): string | undefined {
-  const here = dirname(fileURLToPath(import.meta.url));
-
-  // 候选路径覆盖两种布局：
-  //   monorepo:  packages/cli/{src,dist}/commands -> packages/studio/dist/client
-  //   installed: node_modules/@musickit/cli/dist/commands -> node_modules/@musickit/studio/dist/client
+  // 源码开发时前端由 Vite 单独服务；这里只在存在构建产物时用于生产模式。
   const candidates = [
-    join(here, '../../../studio/dist/client'),
-    join(here, '../../studio/dist/client'),
+    join(import.meta.dirname, '..', '..', 'studio', 'dist', 'client'),
+    join(import.meta.dirname, '..', '..', '..', 'studio', 'dist', 'client'),
   ];
 
   for (const candidate of candidates) {
     if (existsSync(join(candidate, 'index.html'))) return candidate;
   }
 
-  // 最后尝试通过包解析（安装后的真实位置）
   try {
     const resolved = import.meta.resolve?.('@musickit/studio/package.json');
     if (resolved) {
-      const pkgDir = dirname(fileURLToPath(resolved));
-      const clientDir = join(pkgDir, 'dist', 'client');
+      const clientDir = join(import.meta.dirname, '..', 'dist', 'client');
       if (existsSync(join(clientDir, 'index.html'))) return clientDir;
     }
   } catch {
@@ -55,69 +47,81 @@ function resolveStudioDist(): string | undefined {
   return undefined;
 }
 
-export async function startStudio(
-  loaded: LoadedProject,
-  options: StudioOptions,
-): Promise<void> {
+export async function startStudio(snapshot: WorksSnapshot, options: StudioOptions): Promise<void> {
   // 动态导入：只有真的启动 Studio 时才加载 React 生态的依赖，
   // 不影响 `musickit check` 等命令的启动速度。
   const studioModule = await import('@musickit/studio/server');
-  const { createStudioServer, renderForStudio } = studioModule;
+  const { createStudioServer } = studioModule;
 
-  // 渲染器只在 Studio 里用，同样延迟加载
   const { renderPlan, audioBufferToWav } = await import('@musickit/renderer');
 
-  // Studio 需要在每次文件变化时重新执行音乐源码。ESM 模块缓存会阻止这一点，
-  // 所以编译放在独立子进程里完成（见 loadCompiledInChild 的说明）。
-  let cachedCompositions: any[] = [];
-  let cachedPlans = new Map<string, RenderPlan>();
+  // 最近一次成功编译的快照。编译失败时保留它，界面不清空。
+  let cache = new Map<string, { data: Record<string, unknown>; plan: RenderPlan; durationSeconds: number }>();
 
   const server = createStudioServer({
-    rootDir: loaded.rootDir,
+    rootDir: snapshot.rootDir,
     port: options.port,
 
-    loadProject: async () => loaded,
+    loadProject: async () => snapshot,
 
     compile: async () => {
-      const result = await loadCompiledInChild(loaded.rootDir, loaded.entryPath);
+      const result = await loadWorkSnapshotInChild(snapshot.rootDir);
 
       if (!result.ok) {
-        // 抛错让服务端保留上一次有效结果（规格 §12）
+        // 抛错让服务端保留上一次有效结果
         throw new Error(result.error ?? '编译失败');
       }
 
-      cachedCompositions = result.compositions ?? [];
-      cachedPlans = new Map((result.compositions ?? []).map((c) => [c.id, c.plan as RenderPlan]));
+      // 同一份快照里替换掉旧的，未出现在结果里的作品即视为已删除
+      const next = new Map<string, { data: Record<string, unknown>; plan: RenderPlan; durationSeconds: number }>();
+      for (const item of result.compositions ?? []) {
+        const plan = item['plan'] as RenderPlan;
+        next.set(item['qualifiedId'] as string, {
+          data: item,
+          plan,
+          durationSeconds: item['durationSeconds'] as number,
+        });
+      }
+      cache = next;
 
       return {
-        compositions: cachedCompositions,
-        diagnostics: (result.diagnostics ?? []).map((d) => ({
-          severity: d.severity,
-          message: d.message,
+        compositions: (result.compositions ?? []).map((item) => ({
+          id: item['qualifiedId'],
+          workId: item['workId'],
+          title: item['title'],
+          bpm: item['bpm'],
+          bars: item['bars'],
+          durationSeconds: item['durationSeconds'],
+          revision: item['revision'],
+          sections: item['sections'],
+          tracks: item['tracks'],
+          events: item['events'],
         })),
+        diagnostics: [
+          ...(result.diagnostics ?? []).map((d) => ({ severity: d.severity, message: d.message })),
+          // 加载失败的作品作为警告呈现：它们不阻止其他作品播放
+          ...(result.failures ?? []).map((f) => ({
+            severity: 'error' as const,
+            message: `作品 ${f.workId} 加载失败：${f.error}`,
+          })),
+        ],
       };
     },
 
     renderWav: async (compositionId: string) => {
-      const composition = cachedCompositions.find((c) => c.id === compositionId);
-      if (!composition) throw new Error(`作品不存在：${compositionId}`);
+      const entry = cache.get(compositionId);
+      if (!entry) throw new Error(`作品不存在：${compositionId}`);
 
-      const plan = cachedPlans.get(compositionId);
-      if (!plan) throw new Error(`作品 ${compositionId} 尚未编译`);
-
-      const dir = join(loaded.rootDir, '.musickit', 'cache');
-      const wavPath = join(dir, `${compositionId}-${composition.revision}.wav`);
+      const safeName = compositionId.replaceAll('/', '-');
+      const dir = join(snapshot.rootDir, '.musickit', 'cache');
+      const wavPath = join(dir, `${safeName}-${entry.data['revision'] as string}.wav`);
 
       // 同 revision 直接命中缓存
-      if (existsSync(wavPath)) {
-        const { readFileSync } = await import('node:fs');
-        return readFileSync(wavPath);
-      }
+      if (existsSync(wavPath)) return readFileSync(wavPath);
 
       // 每次渲染都必须在新进程里跑：superdough 每进程只能绑定一个
-      // AudioContext。这里用渲染 worker 完成隔离。
-      const wav = await renderInChild(plan, composition.durationSeconds + plan.tailSeconds);
-      const { mkdirSync, writeFileSync } = await import('node:fs');
+      // AudioContext。这里用独立子进程完成隔离。
+      const wav = await renderInChild(entry.plan, entry.data['durationSeconds'] as number + entry.plan.tailSeconds);
       mkdirSync(dir, { recursive: true });
       writeFileSync(wavPath, wav);
       return wav;
@@ -131,9 +135,9 @@ export async function startStudio(
   process.stdout.write(
     `\n  MusicKit Studio\n\n` +
       `  地址    ${url}\n` +
-      `  项目    ${loaded.rootDir}\n` +
-      `  作品    ${loaded.project.compositions.length} 个\n\n` +
-      `  修改 src/ 下的文件后界面会自动更新。\n` +
+      `  仓库    ${snapshot.rootDir}\n` +
+      `  作品    ${snapshot.works.length} 个目录，${snapshot.compositions.length} 首\n\n` +
+      `  修改 works/ 下的文件后界面会自动更新。\n` +
       `  编译失败时会保留上一次有效版本。\n\n` +
       `  按 Ctrl+C 停止。\n\n`,
   );
@@ -162,8 +166,7 @@ async function renderInChild(plan: RenderPlan, totalSeconds: number): Promise<Bu
   const { spawn } = await import('node:child_process');
 
   const script = `
-    const { renderPlan } = await import('@musickit/renderer');
-    const { audioBufferToWav } = await import('@musickit/renderer');
+    const { renderPlan, audioBufferToWav } = await import('@musickit/renderer');
     const plan = JSON.parse(process.env.MUSICKIT_PLAN);
     const total = Number(process.env.MUSICKIT_TOTAL);
     const rendered = await renderPlan(plan);
@@ -205,7 +208,8 @@ async function renderInChild(plan: RenderPlan, totalSeconds: number): Promise<Bu
   });
 }
 
-async function openBrowser(url: string): Promise<void> {  const { spawn } = await import('node:child_process');
+async function openBrowser(url: string): Promise<void> {
+  const { spawn } = await import('node:child_process');
   const command =
     process.platform === 'win32' ? 'cmd' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
@@ -218,20 +222,13 @@ async function openBrowser(url: string): Promise<void> {  const { spawn } = awai
   }
 }
 
-/** 编译期校验：确保 studio 包确实安装了。 */
+/** 启动前的可用性检查。 */
 export function assertStudioAvailable(): void {
   try {
-    // 只做解析检查，不真正加载
     import.meta.resolve?.('@musickit/studio/server');
   } catch {
-    throw new CliError(
-      ErrorType.INTERNAL_ERROR,
-      '未安装 @musickit/studio，无法启动 Studio。',
-      {
-        hint:
-          'Studio 依赖 React 和 Vite。运行 `npm i @musickit/studio`，' +
-          '或在 monorepo 中运行 `pnpm install`。',
-      },
-    );
+    throw new CliError(ErrorType.INTERNAL_ERROR, '无法解析 @musickit/studio。', {
+      hint: '运行 `npm install` 重建 workspace 链接。',
+    });
   }
 }

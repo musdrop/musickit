@@ -1,50 +1,16 @@
 {
   "name": "@musickit/core",
   "version": "0.1.0",
-  "description": "MusicKit composition types, project definitions and time units",
+  "private": true,
+  "description": "作品类型、Composition SDK、时间单位与校验",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
     }
-  },
-  "files": [
-    "dist"
-  ],
-  "sideEffects": false,
-  "license": "AGPL-3.0-or-later",
-  "keywords": [
-    "music",
-    "music-composition",
-    "strudel",
-    "agent",
-    "typescript"
-  ],
-  "engines": {
-    "node": ">=22"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/musdrop/musickit.git",
-    "directory": "packages/core"
-  },
-  "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -p tsconfig.build.json",
-    "clean": "node --eval \"const fs=require('node:fs');for(const f of ['dist','tsconfig.build.tsbuildinfo'])fs.rmSync(f,{recursive:true,force:true})\"",
-    "test": "vitest run",
-    "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
     "zod": "^3.24.1"
-  },
-  "author": {
-    "name": "hujinhui"
   }
 }

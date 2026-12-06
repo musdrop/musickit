@@ -74,7 +74,7 @@ note('g4 e4 c5 ~').s('triangle').mask('<0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0>')
 不是「每个音大三倍」，而是峰值约三倍，相对单声部同增益是 **+9.5 dB**。
 
 给原本弹单音的轨道加上和弦时，预期峰值会跳约 9.5 dB。
-`examples/multitrack-song` 里钢琴轨（三音和弦）需要 `gainDb: -10`
+`works/midnight-drive` 里钢琴轨（三音和弦）需要 `gainDb: -10`
 才能压到 −10 dBFS，而底鼓（单声部）只要 `-3`。
 
 **症状**：加和弦后混音削波。
@@ -102,7 +102,7 @@ note('c4').s('grand_piano')    // ✗ 不存在，静默无声
 项目**没有捆绑采样**。可用音色只有合成器与噪声：
 
 ```bash
-npx musickit instruments    # 查全部可用
+npm run instruments    # 查全部可用
 ```
 
 **症状**：某条轨 0 声音，但事件数是正常的。
@@ -122,9 +122,9 @@ npx musickit instruments    # 查全部可用
 ## 排查顺序
 
 ```bash
-npx musickit inspect <id>                    # 1. 哪条轨是 0
-npx musickit inspect <id> --symbolic         # 2. 哪些小节是空的
-npx musickit instruments                     # 3. 音色名对吗
-npx musickit events <id> --track <t> --from-bar 0 --to-bar 4   # 4. 音符对吗
-npx musickit render <id> --stems && npx musickit analyze out/<id>.wav --json  # 5. 电平对吗
+npm run inspect -- <work>/<id>                    # 1. 哪条轨是 0
+npm run inspect -- <work>/<id> --symbolic         # 2. 哪些小节是空的
+npm run instruments                               # 3. 音色名对吗
+npm run events -- <work>/<id> --track <t> --from-bar 0 --to-bar 4   # 4. 音符对吗
+npm run render -- <work>/<id> --stems && npm run analyze -- out/<work>/<id>.wav --json  # 5. 电平对吗
 ```

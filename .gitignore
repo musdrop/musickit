@@ -1,34 +1,29 @@
-# dependencies
-node_modules/
-.pnpm-store/
+# 依赖、编辑器与产物
 
-# build output
-dist/
+node_modules/
+
+# 渲染产物（派生产物，不要提交）
+out/
+.musickit/
+
+# 类型检查与工具产物
 *.tsbuildinfo
 
-# npm pack output
-*.tgz
-
-# music project output (derived artifacts, never source)
-out/
-.musickit/cache/
-
-# editor / OS
+# 编辑器 / 操作系统
 .vscode/
 !.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db
 
-# logs
+# 日志
 *.log
 npm-debug.log*
 pnpm-debug.log*
 
-# env
+# 环境变量
 .env
 .env.local
 
-# 打包时从仓库根 templates/ 复制进 create-musickit，不入库
-packages/create-musickit/templates/
-.release/
+# 设计规划（非仓库文档，仅供实施参考）
+.design/

@@ -1,235 +1,354 @@
 /**
- * Project discovery and loading.
+ * 作品发现与加载。
  *
- * A MusicKit project exposes one entry module that default-exports a Project.
- * We locate it, import it, and normalize the result. Importing user code runs
- * arbitrary TypeScript — this is the documented trust boundary (spec §19.1).
+ * 仓库里的音乐作品是 `works/<work-id>/` 下的一级目录，每个目录有一个
+ * `index.ts` 入口。入口默认导出一个 Project（或单个 Composition）。
+ *
+ * 发现规则与 Studio 完全一致：
+ *   1. `works/` 下的一级子目录
+ *   2. 目录内存在 `index.ts`（也接受 .mts / .js / .mjs）
+ *   3. 入口能加载成功
+ *
+ * 没有全局注册表需要人工维护：新增目录即新增作品，删除目录即取消注册。
+ * 一个作品加载失败不会影响其他作品（见 loadAllWorks）。
+ *
+ * 完整作品标识是 `<work-id>/<composition-id>`，所以不同作品可以有同名
+ * Composition 而不冲突。
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Composition, Project } from '@musickit/core';
 import { CliError, ErrorType } from './output.ts';
 
-export interface LoadedProject {
-  readonly rootDir: string;
+/** 作品入口候选文件名，按解析顺序。 */
+const WORK_ENTRY_CANDIDATES = ['index.ts', 'index.mts', 'index.js', 'index.mjs'];
+
+/** 一个已加载的作品目录。 */
+export interface LoadedWork {
+  /** 目录名，同时是作品 ID。 */
+  readonly workId: string;
+  readonly workDir: string;
   readonly entryPath: string;
-  readonly project: Project;
+  readonly compositions: readonly Composition[];
 }
 
-/** Candidate entry points, in resolution order. */
-const ENTRY_CANDIDATES = [
-  'src/index.ts',
-  'src/index.mts',
-  'src/index.js',
-  'src/index.mjs',
-  'music.config.ts',
-  'music.config.js',
-];
+/** 加载失败的作品，用于在列表里如实报告而不是整体崩掉。 */
+export interface WorkFailure {
+  readonly workId: string;
+  readonly workDir: string;
+  readonly error: string;
+}
 
-/** Walk upward looking for a MusicKit project root. */
-export function findProjectRoot(startDir: string = process.cwd()): string {
+export interface WorksSnapshot {
+  readonly rootDir: string;
+  readonly works: readonly LoadedWork[];
+  readonly failures: readonly WorkFailure[];
+  /** 扁平化后的全部作品，id 已带上 work 前缀。 */
+  readonly compositions: readonly Composition[];
+}
+
+/**
+ * 向上查找仓库根。
+ *
+ * 判定依据是 `works/` 目录存在——那是作品的锚点。没有它就不是一个可用的
+ * MusicKit 仓库。
+ */
+export function findRepoRoot(startDir: string = process.cwd()): string {
   let dir = resolve(startDir);
-  const { root } = { root: resolve('/') };
 
   while (true) {
-    if (existsSync(join(dir, 'music.config.ts')) || existsSync(join(dir, 'musickit.config.ts'))) {
+    if (existsSync(join(dir, 'works')) && existsSync(join(dir, 'package.json'))) {
       return dir;
     }
-    // A package.json with a musickit dependency also counts.
-    const pkgPath = join(dir, 'package.json');
-    if (existsSync(pkgPath)) {
-      try {
-        const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
-          musickit?: unknown;
-          dependencies?: Record<string, string>;
-          devDependencies?: Record<string, string>;
-        };
-        if (
-          pkg.musickit !== undefined ||
-          pkg.dependencies?.['@musickit/core'] ||
-          pkg.devDependencies?.['@musickit/core']
-        ) {
-          return dir;
-        }
-      } catch {
-        // Ignore malformed package.json here; `check` reports it later.
-      }
-    }
     const parent = dirname(dir);
-    if (parent === dir || parent === root) break;
+    if (parent === dir) break;
     dir = parent;
   }
 
   throw new CliError(
     ErrorType.PROJECT_NOT_FOUND,
-    `No MusicKit project found in "${startDir}" or any parent directory.`,
+    `在 "${startDir}" 及其上级目录都没有找到 MusicKit 仓库（需要同时存在 works/ 和 package.json）。`,
     {
-      hint:
-        'Run this command inside a project created with `npx create-musickit@latest`, ' +
-        'or create a music.config.ts at the project root.',
+      hint: '请在仓库根目录或其子目录下运行，或在当前目录创建 works/<work-id>/index.ts。',
     },
   );
 }
 
-function resolveEntryPath(rootDir: string): string {
-  for (const candidate of ENTRY_CANDIDATES) {
-    const full = join(rootDir, candidate);
-    if (existsSync(full)) return full;
+/** 列出所有带有效入口目录的作品，按名字排序。 */
+export function discoverWorks(rootDir: string): Array<{ workId: string; workDir: string; entryPath: string }> {
+  const worksDir = join(rootDir, 'works');
+  if (!existsSync(worksDir)) return [];
+
+  const found: Array<{ workId: string; workDir: string; entryPath: string }> = [];
+
+  for (const entry of readdirSync(worksDir, { withFileTypes: true })) {
+    // 跳过隐藏目录与下划线开头的工作目录（编辑器临时目录、草稿）
+    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
+
+    const workDir = join(worksDir, entry.name);
+    const entryPath = WORK_ENTRY_CANDIDATES.map((name) => join(workDir, name)).find((candidate) =>
+      existsSync(candidate),
+    );
+
+    if (entryPath) found.push({ workId: entry.name, workDir, entryPath });
   }
-  throw new CliError(
-    ErrorType.PROJECT_NOT_FOUND,
-    `No project entry found in "${rootDir}".`,
-    {
-      hint: `Expected one of: ${ENTRY_CANDIDATES.join(', ')}`,
-    },
-  );
+
+  return found.sort((a, b) => a.workId.localeCompare(b.workId));
 }
 
-type ProjectModule = {
+type WorkModule = {
   default?: unknown;
   project?: unknown;
   compositions?: unknown;
 };
 
-function coerceProject(value: unknown): Project {
+/** 把入口导出的各种形态统一成 Composition 数组。 */
+function coerceCompositions(value: unknown, workId: string, entryPath: string): Composition[] {
   if (!value || typeof value !== 'object') {
     throw new CliError(
       ErrorType.PROJECT_LOAD_FAILED,
-      'The project entry did not export a project object.',
-      { hint: 'Use `export default defineProject({ compositions: [...] })`.' },
+      `作品 "${workId}" 的入口没有导出作品对象。`,
+      { hint: '使用 `export default defineProject({ compositions: [...] })`。' },
     );
   }
 
   const record = value as Record<string, unknown>;
 
+  // 批量注册
   if (Array.isArray(record['compositions'])) {
-    return record as unknown as Project;
+    return record['compositions'] as Composition[];
   }
-  // Allow a bare Composition as the default export.
+
+  // 单个 Composition 直接导出
   if (typeof record['id'] === 'string' && Array.isArray(record['tracks'])) {
-    return { compositions: [record as unknown as Composition] };
+    return [record as unknown as Composition];
   }
 
   throw new CliError(
     ErrorType.PROJECT_LOAD_FAILED,
-    'The project entry exported an object without a `compositions` array.',
-    { hint: 'Use `export default defineProject({ compositions: [...] })`.' },
+    `作品 "${workId}" 的入口（${entryPath}）没有 compositions 数组，也不是单个作品。`,
+    { hint: '使用 `export default defineProject({ compositions: [...] })`。' },
   );
 }
 
+/** 给 Composition 加上 work 前缀，得到全局唯一的完整标识。 */
+export function qualifyId(workId: string, compositionId: string): string {
+  return `${workId}/${compositionId}`;
+}
+
+/** 把完整标识拆回 work 与 composition。 */
+export function splitQualifiedId(id: string): { workId?: string; compositionId: string } {
+  const slash = id.indexOf('/');
+  if (slash === -1) return { compositionId: id };
+  return { workId: id.slice(0, slash), compositionId: id.slice(slash + 1) };
+}
+
 /**
- * 在独立子进程中加载项目，返回可 JSON 序列化的结果。
+ * 加载单个作品目录。
  *
- * 为什么必须用子进程（而不是给 import URL 加时间戳）：
+ * 一次性命令（check / render）直接用这个即可：进程只跑一次，不存在模块缓存问题。
+ * 需要反复加载的场景（Studio 热更新）请用 loadWorkSnapshotInChild。
+ */
+async function loadOneWork(rootDir: string, workId: string, workDir: string, entryPath: string): Promise<LoadedWork> {
+  let module: WorkModule;
+
+  try {
+    module = (await import(pathToFileURL(entryPath).href)) as WorkModule;
+  } catch (error) {
+    const err = error as Error;
+    throw new CliError(
+      ErrorType.PROJECT_LOAD_FAILED,
+      `加载作品 "${workId}" 的入口失败：${err.message}`,
+      {
+        hint:
+          '音乐源码是可执行代码，语法或运行时错误会让整个作品无法加载。' +
+          '检查该目录下的模块。',
+        details: err.stack?.split('\n').slice(0, 6).join('\n'),
+      },
+    );
+  }
+
+  const raw = module.default ?? module.project ?? (module.compositions ? module : undefined);
+  const compositions = coerceCompositions(raw, workId, entryPath);
+
+  if (compositions.length === 0) {
+    throw new CliError(
+      ErrorType.PROJECT_LOAD_FAILED,
+      `作品 "${workId}" 没有注册任何 Composition。`,
+    );
+  }
+
+  void rootDir;
+  return { workId, workDir, entryPath, compositions };
+}
+
+/**
+ * 加载全部作品。
  *
- *   入口模块 `src/index.ts` 里 `import './compositions/song.ts'`。给入口 URL
+ * 单个作品失败只记录在 failures 里，不影响其他作品——这是规格要求的隔离：
+ * 一个实验作品写坏了，不该让整个仓库都打不开。
+ */
+export async function loadAllWorks(startDir?: string): Promise<WorksSnapshot> {
+  const rootDir = findRepoRoot(startDir);
+  const discovered = discoverWorks(rootDir);
+
+  if (discovered.length === 0) {
+    throw new CliError(
+      ErrorType.PROJECT_NOT_FOUND,
+      `在 ${join(rootDir, 'works')} 下没有找到任何作品目录。`,
+      {
+        hint:
+          '每个作品是一个一级子目录，内含 index.ts。' +
+          '例如 works/my-song/index.ts 导出 defineProject({ compositions: [...] })。',
+      },
+    );
+  }
+
+  const works: LoadedWork[] = [];
+  const failures: WorkFailure[] = [];
+
+  for (const { workId, workDir, entryPath } of discovered) {
+    try {
+      works.push(await loadOneWork(rootDir, workId, workDir, entryPath));
+    } catch (error) {
+      failures.push({ workId, workDir, error: (error as Error).message });
+    }
+  }
+
+  if (works.length === 0) {
+    throw new CliError(
+      ErrorType.PROJECT_LOAD_FAILED,
+      `全部 ${failures.length} 个作品都加载失败。`,
+      { details: failures.map((f) => `${f.workId}: ${f.error}`) },
+    );
+  }
+
+  return {
+    rootDir,
+    works,
+    failures,
+    compositions: works.flatMap((work) => work.compositions),
+  };
+}
+
+/**
+ * 在独立子进程中加载全部作品并编译成可 JSON 序列化的快照。
+ *
+ * 为什么必须用子进程而不是给 import URL 加时间戳：
+ *
+ *   入口 `works/song/index.ts` 里 `import './compositions/main.ts'`。给入口 URL
  *   加时间戳只能让**入口**重新执行，子模块 URL 没变，仍命中 ESM 缓存。
- *   实测结果就是：改了 song.ts，加载出来的还是旧数据；写坏了也不报错。
+ *   实测结果是：改了 main.ts，加载出来的还是旧数据；写坏了也不报错。
  *
  * 子进程有全新的模块图，是唯一可靠的方式。代价是一次进程启动（约 100ms），
- * 但热更新本来就只在文件变化时触发。
- *
- * 返回的是纯数据快照：作品结构 + 编译所需的最小信息。Pattern 无法序列化，
- * 因此子进程里直接编译成 Render Plan 一起返回。
+ * 而热更新本来就只在文件变化时触发。
  */
-export async function loadCompiledInChild(
-  rootDir: string,
-  entryPath: string,
-): Promise<{
+export async function loadWorkSnapshotInChild(rootDir: string): Promise<{
   ok: boolean;
   error?: string;
-  compositions?: Array<{
-    id: string;
-    title: string;
-    bpm: number;
-    bars: number;
-    timeSignature: { numerator: number; denominator: number };
-    durationSeconds: number;
-    revision: string;
-    sections: Array<{ id: string; name: string; startBar: number; bars: number; color?: string }>;
-    tracks: Array<{
-      id: string;
-      name: string;
-      type: string;
-      color?: string;
-      gainDb?: number;
-      pan?: number;
-      eventCount: number;
-    }>;
-    events: Array<{
-      trackId: string;
-      startCycle: number;
-      durationCycles: number;
-      type: string;
-      pitch?: number;
-      gain?: number;
-      sampleId?: string;
-    }>;
-    plan: unknown;
-  }>;
+  works?: Array<{ workId: string; workDir: string; entryPath: string; compositionIds: string[] }>;
+  compositions?: Array<Record<string, unknown>>;
+  failures?: Array<{ workId: string; error: string }>;
   diagnostics?: Array<{ severity: string; code: string; message: string; trackId?: string }>;
 }> {
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
   const execFileAsync = promisify(execFile);
 
-  // 子进程脚本：加载入口 → 编译每个作品 → 输出 JSON
+  // 把发现逻辑内联进子进程脚本。子进程的工作目录是仓库根，
+  // 所以相对路径与主进程一致。
   const script = `
+    const { existsSync, readdirSync } = await import('node:fs');
+    const { join } = await import('node:path');
     const { pathToFileURL } = await import('node:url');
     const { compileComposition } = await import('@musickit/strudel');
-    try {
-      const mod = await import(pathToFileURL(${JSON.stringify(entryPath)}).href);
-      const raw = mod.default ?? mod.project ?? (mod.compositions ? mod : undefined);
-      if (!raw) throw new Error('入口没有导出项目或作品');
-      const compositions = Array.isArray(raw.compositions) ? raw.compositions : [raw];
 
-      const out = [];
-      const diagnostics = [];
-      for (const c of compositions) {
-        const { plan, diagnostics: diags } = compileComposition(c);
-        for (const d of diags) diagnostics.push({
-          severity: d.severity, code: d.code, message: d.message, trackId: d.trackId,
-        });
-        if (!plan) continue;
-        out.push({
-          id: c.id, title: c.title, bpm: c.bpm, bars: c.bars,
-          timeSignature: c.timeSignature,
-          durationSeconds: plan.durationSeconds,
-          revision: plan.revision,
-          sections: (c.sections ?? []).map(s => ({
-            id: s.id, name: s.name, startBar: s.startBar, bars: s.bars, color: s.color,
-          })),
-          tracks: plan.tracks.map(t => ({
-            id: t.id, name: t.name, type: t.type, color: t.color,
-            gainDb: t.gainDb, pan: t.pan, eventCount: t.eventCount,
-          })),
-          events: plan.events.map(e => ({
-            trackId: e.trackId, startCycle: e.startCycle, durationCycles: e.durationCycles,
-            type: e.type, pitch: e.pitch, gain: e.gain, sampleId: e.sampleId,
-          })),
-          plan,
-        });
+    const rootDir = ${JSON.stringify(rootDir)};
+    const worksDir = join(rootDir, 'works');
+    const ENTRY_CANDIDATES = ['index.ts', 'index.mts', 'index.js', 'index.mjs'];
+
+    const works = [];
+    const compositions = [];
+    const failures = [];
+    const diagnostics = [];
+
+    if (existsSync(worksDir)) {
+      const dirs = readdirSync(worksDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('_'))
+        .map((e) => e.name)
+        .sort();
+
+      for (const workId of dirs) {
+        const workDir = join(worksDir, workId);
+        const entryPath = ENTRY_CANDIDATES.map((n) => join(workDir, n))
+          .find((p) => existsSync(p));
+        if (!entryPath) continue;
+
+        try {
+          const mod = await import(pathToFileURL(entryPath).href);
+          const raw = mod.default ?? mod.project ?? (mod.compositions ? mod : undefined);
+          if (!raw) throw new Error('入口没有导出作品对象');
+
+          const list = Array.isArray(raw.compositions)
+            ? raw.compositions
+            : (typeof raw.id === 'string' && Array.isArray(raw.tracks) ? [raw] : null);
+          if (!list) throw new Error('入口既不是 Project 也不是 Composition');
+
+          const ids = [];
+          for (const c of list) {
+            const { plan, diagnostics: diags } = compileComposition(c);
+            for (const d of diags) diagnostics.push({
+              severity: d.severity, code: d.code, message: d.message, trackId: d.trackId,
+            });
+            if (!plan) continue;
+            ids.push(c.id);
+            compositions.push({
+              workId,
+              id: c.id,
+              qualifiedId: workId + '/' + c.id,
+              title: c.title,
+              bpm: c.bpm,
+              bars: c.bars,
+              timeSignature: c.timeSignature,
+              durationSeconds: plan.durationSeconds,
+              revision: plan.revision,
+              sections: (c.sections ?? []).map((s) => ({
+                id: s.id, name: s.name, startBar: s.startBar, bars: s.bars, color: s.color,
+              })),
+              tracks: plan.tracks.map((t) => ({
+                id: t.id, name: t.name, type: t.type, color: t.color,
+                gainDb: t.gainDb, pan: t.pan, eventCount: t.eventCount,
+              })),
+              events: plan.events.map((e) => ({
+                trackId: e.trackId, startCycle: e.startCycle, durationCycles: e.durationCycles,
+                type: e.type, pitch: e.pitch, gain: e.gain, sampleId: e.sampleId,
+              })),
+              plan,
+            });
+          }
+          works.push({ workId, workDir, entryPath, compositionIds: ids });
+        } catch (e) {
+          failures.push({ workId, error: e && e.message ? e.message : String(e) });
+        }
       }
-      process.stdout.write(JSON.stringify({ ok: true, compositions: out, diagnostics }));
-    } catch (e) {
-      process.stdout.write(JSON.stringify({ ok: false, error: e.message, diagnostics: [] }));
     }
+
+    process.stdout.write(JSON.stringify({ ok: true, works, compositions, failures, diagnostics }));
   `;
 
   try {
-    const { stdout } = await execFileAsync(
-      process.execPath,
-      ['--input-type=module', '--eval', script],
-      { cwd: rootDir, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 },
-    );
-    const parsedLine = stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
-    if (!parsedLine) return { ok: false, error: '子进程没有返回结果' };
-    return JSON.parse(parsedLine);
+    const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '--eval', script], {
+      cwd: rootDir,
+      timeout: 120_000,
+      maxBuffer: 128 * 1024 * 1024,
+    });
+    const line = stdout.trim().split('\n').filter((l) => l.startsWith('{')).pop();
+    if (!line) return { ok: false, error: '子进程没有返回结果' };
+    return JSON.parse(line);
   } catch (error) {
     const err = error as { stdout?: string; stderr?: string; message: string };
-    // 子进程可能已经输出了结构化的错误信息
     const line = err.stdout?.trim().split('\n').filter((l) => l.startsWith('{')).pop();
     if (line) {
       try {
@@ -240,54 +359,57 @@ export async function loadCompiledInChild(
     }
     return {
       ok: false,
-      error: err.stderr?.trim().split('\n').slice(-3).join('\n') || err.message,
+      error: err.stderr?.trim().split('\n').slice(-5).join('\n') || err.message,
     };
   }
 }
 
-/**
- * 加载项目入口模块。
- *
- * 一次性命令（check/render）用这个即可：进程只跑一次，不存在缓存问题。
- * 需要反复加载请用 loadCompiledInChild。
- */
-export async function loadProject(startDir?: string): Promise<LoadedProject> {
-  const rootDir = findProjectRoot(startDir);
-  const entryPath = resolveEntryPath(rootDir);
+/** 按完整标识选出单个作品；找不到时列出可选项。 */
+export function selectComposition(snapshot: WorksSnapshot, id: string): Composition {
+  const { workId, compositionId } = splitQualifiedId(id);
 
-  let module: ProjectModule;
-  try {
-    module = (await import(pathToFileURL(entryPath).href)) as ProjectModule;
-  } catch (error) {
-    const err = error as Error & { stack?: string };
-    throw new CliError(
-      ErrorType.PROJECT_LOAD_FAILED,
-      `Failed to import the project entry "${entryPath}": ${err.message}`,
-      {
-        hint:
-          'Fix the error in the entry module. Music source is executable code, so a ' +
-          'syntax or runtime error prevents the whole project from loading.',
-        details: err.stack?.split('\n').slice(0, 6).join('\n'),
-      },
-    );
-  }
+  const found = snapshot.compositions.find((composition) => {
+    const owner = snapshot.works.find((work) => work.compositions.includes(composition));
+    if (!owner) return false;
+    if (workId !== undefined && owner.workId !== workId) return false;
+    return composition.id === compositionId;
+  });
 
-  const raw = module.default ?? module.project ?? (module.compositions ? module : undefined);
-  return { rootDir, entryPath, project: coerceProject(raw) };
-}
-
-/** Pick one composition by id, with a helpful error listing alternatives. */
-export function selectComposition(project: Project, id: string): Composition {
-  const found = project.compositions.find((c) => c.id === id);
   if (!found) {
-    throw new CliError(ErrorType.COMPOSITION_NOT_FOUND, `No composition with id "${id}".`, {
-      hint: `Available compositions: ${project.compositions.map((c) => c.id).join(', ') || '(none)'}`,
-      details: { available: project.compositions.map((c) => c.id) },
+    const available = describeAvailableIds(snapshot);
+    throw new CliError(ErrorType.COMPOSITION_NOT_FOUND, `没有 id 为 "${id}" 的作品。`, {
+      hint: available.length > 0 ? `可用作品：${available.join('、')}` : '当前仓库没有可用作品。',
+      details: { available },
     });
   }
+
   return found;
 }
 
-export function isAbsolutePath(value: string): boolean {
-  return isAbsolute(value);
+/** 拼出 `work/composition` 形式的可用标识列表。 */
+export function describeAvailableIds(snapshot: WorksSnapshot): string[] {
+  return snapshot.works.flatMap((work) =>
+    work.compositions.map((composition) => qualifyId(work.workId, composition.id)),
+  );
+}
+
+/** 找到某个 Composition 所属的作品目录。 */
+export function workDirOf(snapshot: WorksSnapshot, composition: Composition): string | undefined {
+  return snapshot.works.find((work) => work.compositions.includes(composition))?.workDir;
+}
+
+/** 读取作品自带的 README，供列表类命令展示。 */
+export function readWorkReadme(workDir: string): string | undefined {
+  const path = join(workDir, 'README.md');
+  if (!existsSync(path)) return undefined;
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** 兼容旧调用：返回当前仓库的 Project 形态。 */
+export function asProject(snapshot: WorksSnapshot): Project {
+  return { compositions: snapshot.compositions };
 }

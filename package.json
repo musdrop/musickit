@@ -1,27 +1,36 @@
 {
-  "name": "musickit-monorepo",
+  "name": "musickit",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.28.5",
+  "description": "用代码写音乐 — 面向 Coding Agent 的程序化音乐创作环境",
   "engines": {
     "node": ">=22"
   },
+  "workspaces": [
+    "packages/*",
+    "works/*",
+    "shared"
+  ],
   "scripts": {
+    "dev": "node packages/cli/bin/musickit.js studio",
+    "check": "node packages/cli/bin/musickit.js check",
+    "list": "node packages/cli/bin/musickit.js list",
+    "inspect": "node packages/cli/bin/musickit.js inspect",
+    "events": "node packages/cli/bin/musickit.js events",
+    "render": "node packages/cli/bin/musickit.js render",
+    "export": "node packages/cli/bin/musickit.js export",
+    "analyze": "node packages/cli/bin/musickit.js analyze",
+    "instruments": "node packages/cli/bin/musickit.js instruments",
+    "samples": "node packages/cli/bin/musickit.js samples",
+    "doctor": "node packages/cli/bin/musickit.js doctor",
+    "clean": "node scripts/clean.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:fast": "node scripts/verify.mjs --fast",
-    "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
-    "test": "pnpm -r --filter \"./packages/**\" test",
-    "test:watch": "pnpm -r --parallel --filter \"./packages/**\" test --watch",
-    "build": "node scripts/build.mjs",
-    "clean": "pnpm -r --filter \"./packages/**\" run clean && node -e \"require('node:fs').rmSync('*.tsbuildinfo',{force:true})\"",
-    "check:docs": "node scripts/check-docs.mjs",
-    "pack": "node scripts/pack.mjs",
-    "release:check": "node scripts/release-check.mjs",
-    "release:dry-run": "node scripts/publish.mjs --dry-run",
-    "release": "node scripts/publish.mjs",
-    "version:packages": "node scripts/version.mjs",
-    "scaffold:check": "node scripts/scaffold-check.mjs"
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -29,6 +38,7 @@
     "vitest": "^2.1.8"
   },
   "author": {
-    "name": "hujinhui"
-  }
+    "name": "musdrop"
+  },
+  "license": "AGPL-3.0-or-later"
 }

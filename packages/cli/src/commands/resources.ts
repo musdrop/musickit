@@ -10,7 +10,7 @@
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import type { LoadedProject } from '../project.ts';
+import type { WorksSnapshot } from '../project.ts';
 
 export interface InstrumentInfo {
   readonly id: string;
@@ -96,26 +96,41 @@ export interface SampleInfo {
 const SUPPORTED_EXTENSIONS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.aac']);
 
 /**
- * 扫描项目里的本地采样。
+ * 扫描仓库里可用的本地采样。
  *
- * 项目没有捆绑采样，所以空清单是正常的——这意味着 agent 只能用合成器。
- * 明确返回空数组比让 agent 猜要好。
+ * 两个来源：
+ *   - `shared/samples/` 跨作品复用
+ *   - `works/<work-id>/assets/samples/` 作品私有
+ *
+ * 没有捆绑采样，所以空清单是正常的——这意味着只能用合成器。明确返回空数组
+ * 比让调用方猜要好。
  */
-export function listSamples(loaded: LoadedProject): SampleInfo[] {
-  const samplesDir = join(loaded.rootDir, 'public', 'samples');
-  if (!existsSync(samplesDir)) return [];
+export function listSamples(snapshot: WorksSnapshot): SampleInfo[] {
+  const roots: Array<{ dir: string; label: string }> = [
+    { dir: join(snapshot.rootDir, 'shared', 'samples'), label: 'shared/samples' },
+    ...snapshot.works.map((work) => ({
+      dir: join(work.workDir, 'assets', 'samples'),
+      label: `${work.workId}/assets/samples`,
+    })),
+  ];
 
   const found: SampleInfo[] = [];
-  walk(samplesDir, (filePath) => {
-    const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
-    const stats = statSync(filePath);
-    found.push({
-      path: relative(loaded.rootDir, filePath).replaceAll('\\', '/'),
-      name: filePath.slice(filePath.lastIndexOf('\\') + 1, filePath.lastIndexOf('.')),
-      bytes: stats.size,
-      supported: SUPPORTED_EXTENSIONS.has(ext),
+  for (const { dir, label } of roots) {
+    if (!existsSync(dir)) continue;
+    walk(dir, (filePath) => {
+      const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
+      const stats = statSync(filePath);
+      const base = filePath.slice(filePath.lastIndexOf('\\') + 1, filePath.lastIndexOf('.'));
+      found.push({
+        // 显示相对仓库根的路径，便于直接定位文件
+        path: relative(snapshot.rootDir, filePath).replaceAll('\\', '/'),
+        name: base,
+        bytes: stats.size,
+        supported: SUPPORTED_EXTENSIONS.has(ext),
+      });
     });
-  });
+    void label;
+  }
 
   return found.sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -159,3 +174,4 @@ export function validateSoundReferences(
 
   return problems;
 }
+

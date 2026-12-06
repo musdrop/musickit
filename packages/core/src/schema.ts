@@ -58,7 +58,24 @@ export const projectSchema = z.object({
   compositions: z.array(compositionSchema).min(1, 'a project needs at least one composition'),
 });
 
-export type CompositionInput = z.input<typeof compositionSchema>;
+/**
+ * 作者侧输入类型。
+ *
+ * 数组一律接受 `readonly`：这样 `defineTrack` / `defineSection` 的返回值
+ * （其 tracks/sections 是只读数组）可以直接被 `defineComposition` 与
+ * `defineProject` 复用，不需要展开复制。
+ */
+export type CompositionInput = Omit<
+  z.input<typeof compositionSchema>,
+  'tracks' | 'sections'
+> & {
+  tracks: readonly z.input<typeof trackSchema>[];
+  sections?: readonly z.input<typeof sectionSchema>[];
+};
+
 export type TrackInput = z.input<typeof trackSchema>;
 export type SectionInput = z.input<typeof sectionSchema>;
-export type ProjectInput = z.input<typeof projectSchema>;
+
+export type ProjectInput = {
+  compositions: readonly CompositionInput[];
+};

@@ -157,7 +157,9 @@ export function App() {
           {!composition ? (
             <div className="empty-state">
               <h2>还没有可显示的作品</h2>
-              <p>在 src/compositions/ 下创建一个作品，Studio 会自动加载。</p>
+              <p>
+                在 <code>works/</code> 下新建一个目录并放 <code>index.ts</code>，Studio 会自动加载。
+              </p>
             </div>
           ) : (
             <Timeline

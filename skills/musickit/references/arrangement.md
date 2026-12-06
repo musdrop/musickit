@@ -61,13 +61,13 @@ stack(
 
 ```bash
 # 该静音的地方确实是 0
-npx musickit events my-song --track lead --from-bar 0 --to-bar 8
+npm run events -- my-song/main --track lead --from-bar 0 --to-bar 8
 
 # 该出声的地方确实有音符
-npx musickit events my-song --track lead --from-bar 8 --to-bar 12
+npm run events -- my-song/main --track lead --from-bar 8 --to-bar 12
 
 # 全局看：哪几小节完全没声音
-npx musickit inspect my-song --symbolic
+npm run inspect -- my-song/main --symbolic
 ```
 
 `--symbolic` 的 `silentBars` 是最快的排查入口。

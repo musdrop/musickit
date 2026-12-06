@@ -1,9 +1,0 @@
-{
-  "extends": "../../tsconfig.typecheck.json",
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite/client"]
-  },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "server/**/*.ts", "test/**/*.ts", "../../types/**/*.d.ts"]
-}

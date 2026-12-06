@@ -8,12 +8,11 @@
 
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { RenderPlan } from '@musickit/core';
+import { fileURLToPath } from 'node:url';import type { RenderPlan } from '@musickit/core';
 import { compileComposition, sha256Short } from '@musickit/strudel';
 import { filterPlanToTracks } from '@musickit/renderer';
 import type { BitDepth } from '@musickit/renderer';
-import type { LoadedProject } from '../project.ts';
+import type { WorksSnapshot } from '../project.ts';
 import { selectComposition } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
 
@@ -47,19 +46,13 @@ export interface RenderReport {
 }
 
 /**
- * Locate the render worker module.
+ * 定位渲染 worker 模块。
  *
- * Resolution order matters:
- *   1. `@musickit/renderer/worker` via its exports map — correct for an
- *      installed package (node_modules layout).
- *   2. Relative paths — the monorepo layout, where exports resolve to dist but
- *      a developer may only have src.
- *
- * Each render must run in its own process, so an unresolvable worker is a hard
- * failure, never a silent in-process fallback.
+ * 因为包的 exports 直接指向源码，`import.meta.resolve` 就能拿到真实路径，
+ * 不需要再猜测 dist/ 与 src/ 两种布局。各次渲染必须独立进程，
+ * 因此找不到 worker 是硬失败，绝不允许退化成同进程渲染。
  */
 function resolveWorkerPath(): string {
-  // 1. Package exports map (installed layout).
   try {
     const resolved = import.meta.resolve?.('@musickit/renderer/worker');
     if (resolved) {
@@ -67,27 +60,16 @@ function resolveWorkerPath(): string {
       if (existsSync(asPath)) return asPath;
     }
   } catch {
-    // Not resolvable in this environment; fall through to relative paths.
-  }
-
-  // 2. Relative to this module: packages/cli/{src,dist}/commands/
-  const here = dirname(fileURLToPath(import.meta.url));
-  const candidates = [
-    resolve(here, '../../../renderer/dist/render-worker.js'),
-    resolve(here, '../../../renderer/src/render-worker.ts'),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
+    // 解析不到就落到下面报错
   }
 
   throw new CliError(
     ErrorType.INTERNAL_ERROR,
-    'Cannot locate the render worker from @musickit/renderer.',
+    '无法从 @musickit/renderer 定位渲染 worker。',
     {
       hint:
-        'The worker runs each render in an isolated process, which is required because ' +
-        'superdough binds a single AudioContext per process. Try reinstalling the package.',
-      details: { lookedIn: candidates },
+        'worker 让每次渲染跑在独立进程里，这是 superdough 每进程只能绑定一个 ' +
+        'AudioContext 的要求。运行 `npm install` 重建 workspace 链接。',
     },
   );
 }
@@ -166,10 +148,10 @@ export function stemPathFor(mixPath: string, trackId: string): string {
 }
 
 export async function renderComposition(
-  loaded: LoadedProject,
+  loaded: WorksSnapshot,
   request: RenderRequest,
 ): Promise<RenderReport> {
-  const composition = selectComposition(loaded.project, request.compositionId);
+  const composition = selectComposition(loaded, request.compositionId);
   const { plan, diagnostics } = compileComposition(composition);
 
   const errors = diagnostics.filter((d) => d.severity === 'error');
@@ -310,3 +292,4 @@ export function fileRevision(path: string): string | undefined {
 }
 
 export { writeFileSync };
+

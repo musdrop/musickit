@@ -8,7 +8,7 @@
 
 import { secondsPerBar } from '@musickit/core';
 import { compileComposition } from '@musickit/strudel';
-import type { LoadedProject } from '../project.ts';
+import type { WorksSnapshot } from '../project.ts';
 import { selectComposition } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
 
@@ -45,8 +45,8 @@ export interface InspectReport {
   }>;
 }
 
-export function inspectComposition(loaded: LoadedProject, id: string): InspectReport {
-  const composition = selectComposition(loaded.project, id);
+export function inspectComposition(loaded: WorksSnapshot, id: string): InspectReport {
+  const composition = selectComposition(loaded, id);
   const { plan, diagnostics } = compileComposition(composition);
 
   const errors = diagnostics.filter((d) => d.severity === 'error');
@@ -147,11 +147,11 @@ function midiToName(midi: number): string {
  * does not flood its own context with a 64-bar dump.
  */
 export function queryEvents(
-  loaded: LoadedProject,
+  loaded: WorksSnapshot,
   id: string,
   options: EventQueryOptions = {},
 ): EventReport {
-  const composition = selectComposition(loaded.project, id);
+  const composition = selectComposition(loaded, id);
 
   if (options.trackId) {
     const exists = composition.tracks.some((t) => t.id === options.trackId);
@@ -210,8 +210,7 @@ export function queryEvents(
 
   return {
     compositionId: composition.id,
-    trackId: options.trackId ?? '*',
-    fromBar,
+    trackId: options.trackId ?? '*',    fromBar,
     toBar,
     total: matched.length,
     returned: returned.length,
@@ -219,3 +218,4 @@ export function queryEvents(
     events: returned,
   };
 }
+

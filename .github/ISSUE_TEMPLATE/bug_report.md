@@ -29,13 +29,13 @@ labels: bug
 
 - 操作系统：
 - Node 版本（`node -v`）：
-- MusicKit 版本：
-- 运行方式：`npx create-musickit` 项目 / 本仓库示例 / 直接调用 API
+- 仓库提交或标签：
+- 运行方式：`npm run dev` Studio / CLI 命令 / 直接调用 API
 
 ## 补充信息
 
 - 是否使用了 `.room()` 或 `.delay()`？（会影响音频可复现性）
-- 是否附上了 `musickit doctor` 的输出？
+- 是否附上了 `npm run doctor` 的输出？
 - 相关作品代码片段：
 
 ```ts

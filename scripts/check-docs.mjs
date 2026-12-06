@@ -6,9 +6,11 @@
  *
  * 检查项：
  *   1. 所有相对链接指向真实存在的文件
- *   2. 文档里提到的 musickit 子命令真实存在于 CLI
- *   3. 没有已知的过期表述（占位 URL、旧的测试数量等）
- *   4. docs/README.md 的索引覆盖 docs/ 下全部文档
+ *   2. 文档里提到的 npm 命令与 musickit 子命令真实存在
+ *   3. 没有已知的过期表述（占位 URL、旧路径、旧测试数量）
+ *   4. 文档描述系统状态，不记录对话过程
+ *   5. docs/ 下每个文档都能从 README 导航到
+ *   6. skill references 与 SKILL.md 双向对应
  *
  * 用法：node scripts/check-docs.mjs
  */
@@ -35,22 +37,25 @@ function log(message) {
   process.stdout.write(`${message}\n`);
 }
 
-/** 递归收集 markdown，跳过产物与打包副本。 */
+/** 递归收集 markdown，跳过产物、依赖与内部设计稿。 */
 function collectMarkdown(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'dist', '.release', 'out', '.musickit'].includes(entry.name)) {
+    if (['node_modules', '.git', 'dist', 'out', '.musickit', '.design'].includes(entry.name)) {
       continue;
     }
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      // 打包时从 templates/ 复制进 create-musickit，不是源文件
-      if (full.endsWith(join('packages', 'create-musickit', 'templates'))) continue;
-      collectMarkdown(full, out);
-    } else if (entry.name.endsWith('.md')) {
-      out.push(full);
-    }
+    if (entry.isDirectory()) collectMarkdown(full, out);
+    else if (entry.name.endsWith('.md')) out.push(full);
   }
   return out;
+}
+
+/**
+ * CHANGELOG 记录历史版本，其中出现的旧路径与旧包名正是历史事实，
+ * 不应按「过期表述」处理——只有正文文档需要描述当前状态。
+ */
+function isHistorical(file) {
+  return relative(root, file).replaceAll('\\', '/') === 'CHANGELOG.md';
 }
 
 // ---------------------------------------------------------------- 1. 链接
@@ -62,13 +67,11 @@ function checkLinks(files) {
     const dir = dirname(file);
     for (const match of content.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = match[1];
-      // 跳过外链、锚点、邮箱
       if (/^(https?:|mailto:|#)/.test(target)) continue;
       const pathPart = target.split('#')[0];
       if (!pathPart) continue;
       checked++;
-      const resolved = resolve(dir, pathPart);
-      if (!existsSync(resolved)) {
+      if (!existsSync(resolve(dir, pathPart))) {
         fail(`${relative(root, file)} -> ${target}`);
       }
     }
@@ -80,45 +83,54 @@ function checkLinks(files) {
 function checkCommands(files) {
   log('\n文档提到的命令');
 
-  let helpOutput = '';
-  try {
-    helpOutput = execFileSync(process.execPath, [join(root, 'packages/cli/bin/musickit.js'), '--help'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 60_000,
-    });
-  } catch (error) {
-    // CLI 依赖已构建的 dist（以及 superdough 的原生模块）。
-    // 在干净 clone 或删过 dist 的环境里跑不起来，这不该算文档错误——
-    // 跳过而不是失败，避免文档检查与构建产物产生假耦合。
-    log('  … CLI 无法执行，跳过命令校验（通常因为尚未构建）');
-    return;
-  }
+  // 根目录 npm scripts 是唯一入口，先从 package.json 取真实清单。
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const npmScripts = new Set(Object.keys(manifest.scripts ?? {}));
 
-  // 从 Usage 区提取子命令名
   const before = failed;
-  const actual = new Set(
-    [...helpOutput.matchAll(/^\s{2}([a-z][a-z-]*)\b/gm)].map((m) => m[1]),
-  );
-  actual.add('help');
-
   let referenced = 0;
+
   for (const file of files) {
     const content = readFileSync(file, 'utf8');
 
-    // 只检查 `musickit <cmd>` 形式的引用。
-    // 必须排除 `create-musickit my-song`——那里 "musickit" 是包名的一部分，
-    // "my-song" 是项目名参数，不是子命令。负向后行断言处理这个差别。
-    for (const match of content.matchAll(/(?<!create-)musickit ([a-z][a-z-]*)/g)) {
-      const cmd = match[1];
-      // 脚手架的项目名占位符（my-music / my-song 等）不是命令
-      if (/^my-/.test(cmd)) continue;
+    for (const match of content.matchAll(/npm run ([a-z][a-z:-]*)/g)) {
+      const name = match[1];
       referenced++;
-      if (!actual.has(cmd)) {
-        fail(`${relative(root, file)} 提到不存在的命令 "musickit ${cmd}"`);
+      if (!npmScripts.has(name)) {
+        fail(`${relative(root, file)} 提到不存在的 npm 命令 "npm run ${name}"`);
       }
     }
   }
+
+  // musickit 子命令：只在 CLI 能跑起来时校验（需要已安装依赖）
+  let helpOutput = '';
+  try {
+    helpOutput = execFileSync(
+      process.execPath,
+      [join(root, 'packages/cli/bin/musickit.js'), '--help'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 },
+    );
+  } catch {
+    log('  … CLI 无法执行，跳过子命令校验（通常因为尚未 npm install）');
+    if (failed === before) pass(`${referenced} 处 npm script 引用有效`);
+    return;
+  }
+
+  const actual = new Set([...helpOutput.matchAll(/^\s{2}([a-z][a-z-]*)\b/gm)].map((m) => m[1]));
+  actual.add('help');
+
+  for (const file of files) {
+    const content = readFileSync(file, 'utf8');
+    for (const match of content.matchAll(/(?<!npm run )(?<!create-)musickit ([a-z][a-z-]*)/g)) {
+      const cmd = match[1];
+      if (/^my-/.test(cmd) || /^<work>/.test(cmd)) continue;
+      referenced++;
+      if (!actual.has(cmd)) {
+        fail(`${relative(root, file)} 提到不存在的子命令 "musickit ${cmd}"`);
+      }
+    }
+  }
+
   if (failed === before) pass(`${referenced} 处命令引用全部真实存在`);
 }
 
@@ -129,13 +141,20 @@ function checkStale(files) {
   /** 占位符或已废弃的内容。新增条目要写清为什么过期。 */
   const STALE_PATTERNS = [
     [/musickit-dev/i, '占位仓库地址（实际为 musdrop）'],
-    [/\b99 个测试\b/, '旧测试数量（当前 120）'],
-    [/\b99 tests\b/, '旧测试数量（当前 120）'],
+    [/\b99 个测试\b/, '旧测试数量'],
+    [/\b99 tests\b/, '旧测试数量'],
     [/TODO:/i, '未完成的 TODO 不应留在发布文档里'],
+    [/create-musickit/, '脚手架已移除，仓库本身就是模板'],
+    [/pnpm (install|verify|build)/, '包管理已迁移到 npm workspaces'],
+    [/workspace:\*/, 'npm workspaces 使用 "*" 而非 workspace 协议'],
+    [/src\/compositions/, '作品位于 works/<work-id>/ 下'],
+    [/public\/samples/, '采样位于 shared/samples 或作品自己的 assets/samples'],
+    [/阶段 [0-4] 已完成|Phase [0-4]/, '阶段规划是一次性内容，不属于仓库文档'],
   ];
 
   const before = failed;
   for (const file of files) {
+    if (isHistorical(file)) continue;
     const content = readFileSync(file, 'utf8');
     for (const [pattern, reason] of STALE_PATTERNS) {
       const match = content.match(pattern);
@@ -147,12 +166,11 @@ function checkStale(files) {
   if (failed === before) pass('未发现过期表述');
 }
 
-// ------------------------------------------------------ 3b. 文档语气
+// ------------------------------------------------------ 4. 文档语气
 function checkTone(files) {
   log('\n文档语气');
 
   // 仓库文档描述系统状态，不记录对话过程。
-  // 这类措辞通常意味着把与用户的交互记录直接搬进了文档。
   const CONVERSATIONAL = [
     [/你(可以|需要|应该|选择|可能|会看到|真正想问)/, '第二人称指示，改为陈述句'],
     [/我们(之前|曾经|这次|已经|现在)/, '第一人称叙述过程，改为描述系统状态'],
@@ -163,41 +181,44 @@ function checkTone(files) {
 
   const before = failed;
   for (const file of files) {
-    // 面向用户项目的模板与 skill 文档允许使用第二人称
+    // 面向创作与作品规划的文档允许使用第二人称：它们本身就是写给执行者的
     const rel = relative(root, file).replaceAll('\\', '/');
-    if (rel.startsWith('templates/') || rel.startsWith('skills/')) continue;
+    if (rel.startsWith('works/') || rel.startsWith('skills/') || rel === 'AGENTS.md') continue;
+    if (rel.startsWith('packages/') && rel.endsWith('AGENTS.md')) continue;
 
     const content = readFileSync(file, 'utf8');
     for (const [pattern, reason] of CONVERSATIONAL) {
       const match = content.match(pattern);
-      if (match) {
-        fail(`${rel}: "${match[0]}" — ${reason}`);
-      }
+      if (match) fail(`${rel}: "${match[0]}" — ${reason}`);
     }
   }
   if (failed === before) pass('未发现对话式措辞');
 }
 
-// ---------------------------------------------------------- 4. docs 索引
+// ---------------------------------------------------------- 5. docs 索引
 function checkIndex() {
   log('\ndocs 文档索引');
 
-  // 仓库根 README 的「开发」一节承担 docs/ 的导航职责。
-  // docs/README.md 已移除——与根 README 重复且需同步维护。
   const docsDir = join(root, 'docs');
-  const docsInDir = readdirSync(docsDir).filter((name) => name.endsWith('.md'));
   const readmeContent = readFileSync(join(root, 'README.md'), 'utf8');
 
-  const before = failed;
-  for (const name of docsInDir) {
-    if (!readmeContent.includes(`docs/${name}`)) {
-      fail(`docs/${name} 未在 README.md 中被引用`);
+  const docsFiles = [];
+  for (const group of ['music', 'development']) {
+    const dir = join(docsDir, group);
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir).filter((n) => n.endsWith('.md'))) {
+      docsFiles.push(`docs/${group}/${name}`);
     }
   }
-  if (failed === before) pass(`${docsInDir.length} 个 docs 文档均在 README 中可导航`);
+
+  const before = failed;
+  for (const path of docsFiles) {
+    if (!readmeContent.includes(path)) fail(`${path} 未在 README.md 中被引用`);
+  }
+  if (failed === before) pass(`${docsFiles.length} 个 docs 文档均在 README 中可导航`);
 }
 
-// ------------------------------------------------------ 5. skill 引用完整
+// ------------------------------------------------------ 6. skill 引用完整
 function checkSkillReferences() {
   log('\nSkill 引用文件');
 
@@ -212,14 +233,10 @@ function checkSkillReferences() {
 
   const before = failed;
 
-  // SKILL.md 链接到的每个 references 文件都必须存在
   for (const match of skillContent.matchAll(/references\/([a-z-]+\.md)/g)) {
-    if (!actual.has(match[1])) {
-      fail(`SKILL.md 链接到不存在的 references/${match[1]}`);
-    }
+    if (!actual.has(match[1])) fail(`SKILL.md 链接到不存在的 references/${match[1]}`);
   }
 
-  // 每个 references 文件都应当被 SKILL.md 引用，否则是孤儿文档
   for (const name of actual) {
     if (!skillContent.includes(`references/${name}`)) {
       fail(`references/${name} 未被 SKILL.md 引用（孤儿文档）`);

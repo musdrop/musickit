@@ -1,226 +1,95 @@
-# AGENTS.md
+# MusicKit Agent Instructions
 
-本文件说明如何**开发 MusicKit 框架本身**。
+这个仓库同时是**音乐创作环境**和 **MusicKit 框架的实现源码**。
 
-> 如果你要找的是「如何在用户项目里写音乐」，那在
-> [`templates/basic/AGENTS.md`](templates/basic/AGENTS.md)——它会随脚手架
-> 复制到每个用户项目里。两者目的完全不同，不要混用。
-
-MusicKit 是一个让 Coding Agent 创作音乐的框架。**构建产物是音频**，所以
-「能编译」不等于「能用」——必须实际渲染并检查声音。
+它支持两类工作：用现有框架做音乐，以及开发框架本身。**先判断当前请求属于
+哪一类，不要默认每个任务都是框架开发。**
 
 ---
 
-## 五分钟上手
+## 音乐创作
 
-```bash
-pnpm install
-pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟 → 脚手架端到端
-```
+当请求涉及作曲、编曲、混音、声音设计、音频编辑，或修改已有作品时：
 
-`pnpm verify` 是唯一的健康检查命令，CI 跑的也是它，约 30 秒。
-**提交前必须通过。**
+1. 读 [`works/AGENTS.md`](works/AGENTS.md)。
+2. 读 [`skills/musickit/SKILL.md`](skills/musickit/SKILL.md) 及相关参考。
+3. 先看已有作品与 `shared/` 里可复用的资源。
+4. 在 `works/<work-id>/` 下新建或修改作品。
+5. 用文档里的命令验证，再报告完成。
+
+**MusicKit 的 API 是便利工具，不是表达上限。** 可以自由使用原生 Strudel API、
+任意 TypeScript/JavaScript、第三方库、自定义算法、自定义合成器、DSP 和外部
+音频工具。
+
+作品专属的实现尽量留在作品目录里。普通音乐任务**不要**改框架内部实现。
+
+如果所需能力在框架层面确实缺失，说明这个缺口或单独提议扩展，不要把它混进
+一次音乐改动里。
 
 ---
 
-## 仓库结构
+## 框架开发
+
+当请求明确涉及框架、Studio、音频引擎、渲染器、SDK、分析器或命令行时：
+
+1. 读 [`packages/AGENTS.md`](packages/AGENTS.md)。
+2. 查相关开发文档。
+3. 修改对应的框架模块。
+4. 保持现有音乐作品仍能正常加载、播放与导出。
+5. 跑测试与验证命令。
+
+**不要**在没有必要时重写已有作品。
+
+## 混合任务
+
+同时涉及两边时，两边各自的规范都要遵守，并且把**作品侧的创作代码**与
+**框架侧的实现改动**分开落地。
+
+需要框架扩展时，取最小的必要改动。
+
+---
+
+## 通用原则
+
+- 保留与本次请求无关的改动。
+- 优先保证创作自由，不要引入没必要的音乐限制。
+- 验证真实功能，不要只验证「能编译」。
+- 不要臆造不存在的 API 或音色名。
+- 没有实际听觉能力时，不要声称听过音频或评价过音乐审美。
+- 生成物（`out/`、`.musickit/cache/`、`node_modules/`）不是源码。
+
+## 默认行为
+
+以音乐或艺术结果为目标的请求，默认按**音乐创作**处理。
+
+框架开发应当因为用户明确要求而做，而不是因为你能看到框架源码就顺手改。
+
+---
+
+## 仓库导览
 
 ```
-packages/
-  core/            作品类型、校验、时间单位（不依赖任何引擎）
-  strudel/         ← 唯一允许知道 Strudel Pattern/Hap 的地方
-  audio/           无头 Web Audio 引导、采样、分析原语
-  renderer/        离线渲染、WAV 编码、分轨 worker
-  analyzer/        纯 WAV 解码 + 符号/音频分析
-  studio/          Web 界面（React + Vite）+ 服务端
-  cli/             命令行
-  create-musickit/ 脚手架（纯 JS，无构建步骤）
-templates/         用户项目模板（4 个）
-examples/          示例项目（3 个）
+packages/          框架实现（core strudel audio renderer analyzer studio cli）
+works/             音乐作品，一个目录一个作品
+shared/            跨作品复用的乐器、效果、模式与采样
+skills/musickit/   Agent 创作方法与 API 参考
+docs/music/        音乐创作方向的设计说明
+docs/development/  框架架构、开发与发布说明
 types/             Strudel / superdough 的类型声明（它们不自带）
-docs/              设计决策与实测结论
-skills/musickit/   Agent Skill 与深页参考
-scripts/           构建、验证、发布
+scripts/           验证与文档检查脚本
 ```
 
----
+常用命令：`npm install` → `npm run dev`（Studio）/ `npm run check` /
+`npm run verify`（全量验证）。
 
-## 必须先知道的六件事
+## 指令分层
 
-这些都是**实测得出的**，不是从文档抄的。违反任意一条都会产生难以排查的故障。
-
-### 1. 一个进程只能渲染一次
-
-superdough 按 `AudioContext` 缓存效果器节点，绑定后无法换新的。第二次渲染会抛
-`Attempting to connect nodes from different contexts`，渲染后重绑会得到静音。
-
-**所以分轨渲染必须每次开新进程。** `packages/renderer/src/render-worker.ts`
-就是干这个的。不要「优化」掉它。
-
-### 2. Strudel 的 `withSeed` 要传函数
-
-```ts
-withSeed(42, pat)        // ✗ 数字：静默返回空 pattern，不报错
-withSeed(() => 42, pat)  // ✓ 函数
-pat.seed(42)             // ✓ 也可以
-```
-
-我们的封装 `@musickit/strudel` 的 `withSeed` 接受数字。测试
-`test/seed.test.ts` 锁定了这个陷阱。
-
-### 3. `arrange()` 里有休止符会静音整个 pattern
-
-```ts
-arrange([8, s('~'), 4, note('c5'), 4, s('~')])   // ✗ 全部 16 小节都是零事件
-```
-
-只要任一段是 `s('~')` 或 `silence`，**整个** pattern 返回零事件，且不报错。
-要给段落开关某条轨，用 `.mask('<0 0 1 1>')`（每个值一小节）。
-
-测试 `test/arrangement.test.ts` 锁定了这个行为。
-
-### 4. `gainDb` 与 pattern 的 `.gain()` 相乘
-
-```
-最终增益 = dbToGain(track.gainDb) × (pattern .gain() ?? 1)
-```
-
-两者是乘法关系。而且**三音和弦的峰值比单音高约 9.5 dB**。
-调音量必须靠测量，不能靠猜：
-
-```bash
-pnpm musickit render <id> --stems
-pnpm musickit analyze out/stems/piano.wav --json
-```
-
-详见 [docs/mixing.md](docs/mixing.md)。
-
-### 5. WAV 渲染不可逐字节复现
-
-superdough 用 `Math.random()` 生成混响脉冲响应
-（`superdough/dist/index.mjs:557`）。用了 `.room()` 或 `.delay()` 的作品，
-每次渲染的字节都不同。
-
-**Render Plan 是完全确定的**，事件列表逐字节稳定。写回归测试时断言事件或
-音频属性（峰值/时长/是否削波），绝不断言哈希。
-详见 [docs/reproducibility.md](docs/reproducibility.md)。
-
-### 6. Studio 重新编译必须开子进程
-
-ESM 按 URL 缓存模块。给入口 URL 加时间戳**无效**，因为入口内部
-`import './compositions/song.ts'` 的子模块 URL 没变，仍是缓存。
-
-表现为：改了代码界面不更新，写坏了也不报错。
-
-唯一可靠的解法是让加载发生在全新的模块图里，即子进程。见
-`packages/cli/src/project.ts` 的 `loadCompiledInChild()`。
-详见 [docs/studio.md](docs/studio.md)。
-
----
-
-## 跨包依赖的规则
-
-包的 `exports` 指向 `dist/`（发布需要），但开发时有三处绕开：
-
-| 场景 | 机制 | 位置 |
-| --- | --- | --- |
-| 类型检查 | `paths` 映射到 src | `tsconfig.typecheck.json` |
-| 测试 | vitest alias 到 src | `vitest.shared.ts` |
-| 构建 | 拓扑顺序 + 各包 `build` 脚本 | `scripts/build.mjs` |
-
-**不要把这些 paths 加到 `tsconfig.base.json`**：build 配置会继承它，
-映射到别的包的 `src` 会让文件落在 `rootDir` 之外，导致 emit 失败。
-
-测试必须跑源码而不是 `dist`，否则会出现「改了源码，测试还绿」的假象。
-验证方法：删掉所有 `dist` 后跑 `pnpm test`，应当全绿。
-
----
-
-## 常见任务
-
-### 改某个包的逻辑
-
-```bash
-cd packages/strudel
-pnpm test          # 只跑这个包
-```
-
-跨包改动要先 `pnpm build`，因为运行时解析走 `dist/`。
-
-### 新增 CLI 命令
-
-1. 在 `packages/cli/src/commands/` 新建模块
-2. 在 `packages/cli/src/index.ts` 注册
-3. **必须支持 `--json`**：JSON 模式下 stdout 只能有结构化结果
-4. 加测试
-
-`--json` 的契约见 [skills/musickit/references/cli.md](skills/musickit/references/cli.md)。
-
-### 新增模板
-
-1. 在 `templates/<name>/` 建项目骨架
-2. `package.json` 必须命名为 `package.json.tmpl`（否则 pnpm 会把它当 workspace 成员）
-3. 同步 `packages/create-musickit/src/scaffold.js` 的 `TEMPLATES` 表
-4. **实测渲染**：`node scripts/scaffold-check.mjs --template <name>`
-
-模板不渲染通过就不算完成。
-
-### 新增包
-
-1. **加入 `scripts/package-order.mjs` 的 `ORDER`**（按依赖顺序，
-   被依赖的排在前面）。这是唯一的顺序来源，build / pack / publish /
-   version / release-check 五个脚本都从它读。
-   漏加会立刻报错，不会等到发布才炸。
-2. 若它直接分发 JS 源码无需编译，加入同文件的 `NO_BUILD`
-3. 若被 `@musickit/cli` 依赖，加入 `packages/create-musickit/src/scaffold.js`
-   的 `DEFAULT_PACKAGE_NAMES`——否则脚手架装出来的项目会缺依赖
-4. 若被其他包的测试导入，加入 `vitest.shared.ts` 的 alias
-5. 包名要符合 tarball 命名规则：`@scope/name` → `scope-name-<版本>.tgz`，
-   无 scope 的 `name` → `name-<版本>.tgz`。`release-check.mjs` 按此匹配
-
----
-
-## 命令
-
-```bash
-pnpm verify            # 全量验证（提交前必跑）
-pnpm verify --fast     # 只跑 typecheck + 测试
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm release:check     # 打包装到干净项目并导入验证
-pnpm scaffold:check    # 脚手架端到端
-pnpm pack              # 打包到 .release/
-```
-
-发布流程见 [docs/releasing.md](docs/releasing.md)。
-
----
-
-## 硬性约束
-
-- **不要提交** `dist/`、`out/`、`.release/`、`.musickit/cache/`、`node_modules/`
-- **不要在仓库根创建临时测试项目**，用 `$env:TEMP`
-- **不要新增依赖**而没有理由——技术栈刻意保持精简
-- **不要在 `tsconfig.base.json` 加 `paths`**
-- **不要用 WAV 哈希做回归测试**
-- **不要把 `npm publish` 用于发布**：只有 `pnpm publish` 会重写 `workspace:*`，
-  `npm` 产出的 tarball 装不上
-
----
-
-## 文档在哪
-
-| 内容 | 位置 |
+| 文件 | 回答的问题 |
 | --- | --- |
-| 用户项目怎么写音乐 | [templates/basic/AGENTS.md](templates/basic/AGENTS.md) |
-| Composition API 全字段 | [skills/musickit/references/composition-api.md](skills/musickit/references/composition-api.md) |
-| Strudel 模式与陷阱 | [skills/musickit/references/strudel-patterns.md](skills/musickit/references/strudel-patterns.md) |
-| 曲式与段落 | [skills/musickit/references/arrangement.md](skills/musickit/references/arrangement.md) |
-| CLI 契约与 JSON 格式 | [skills/musickit/references/cli.md](skills/musickit/references/cli.md) |
-| 混音实测数据 | [docs/mixing.md](docs/mixing.md) |
-| 可复现性边界 | [docs/reproducibility.md](docs/reproducibility.md) |
-| Studio 架构与热更新 | [docs/studio.md](docs/studio.md) |
-| 本地开发与脚手架测试 | [docs/local-development.md](docs/local-development.md) |
-| 许可义务 | [docs/licensing.md](docs/licensing.md) |
-| 发布流程 | [docs/releasing.md](docs/releasing.md) |
+| 本文件 | 现在该做音乐还是该改框架 |
+| [`works/AGENTS.md`](works/AGENTS.md) | 这个仓库的音乐工程怎么组织 |
+| [`packages/AGENTS.md`](packages/AGENTS.md) | 怎么维护和开发框架 |
+| [`skills/musickit/SKILL.md`](skills/musickit/SKILL.md) | 怎么用 MusicKit 做音乐 |
+
+作品目录可以再有自己的 `AGENTS.md`，规定该作品的风格、和声体系或声音设计
+方向。那属于该作品的创作上下文，不要推广到其他作品。

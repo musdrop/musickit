@@ -1,6 +1,0 @@
-packages:
-  - 'packages/*'
-  - 'templates/*'
-  - 'examples/*'
-allowBuilds:
-  esbuild: true

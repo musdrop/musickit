@@ -1,72 +1,71 @@
 name: Release
 
-# Publishing is a manual, deliberate act: it uploads six interlinked packages,
-# and a partial release is worse than none. Trigger from the Actions UI after
-# merging a version bump, never automatically on tag.
+# 发布意味着给仓库打一个经过验证的标签。手动触发——合并并确认版本号之后，
+# 不要自动在 push 时打标签。
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: '版本号，例如 0.2.0'
+        type: string
+        required: true
       dry_run:
-        description: 'Dry run (build + install-check, no upload)'
+        description: '演练（跑验证但不打标签）'
         type: boolean
         default: true
-      dist_tag:
-        description: 'npm dist-tag (e.g. latest, next)'
-        type: string
-        default: 'latest'
       confirm:
-        description: 'Type "publish" to confirm a real upload'
+        description: '输入 "release" 确认真的打标签'
         type: string
         default: ''
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # to create the tag
-      id-token: write # for npm provenance
+      contents: write # 创建标签
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
+      - name: Install Linux audio libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 \
+            libpipewire-0.3-0 \
+            libjack-jackd2-0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          registry-url: https://registry.npmjs.org
+          cache: npm
 
-      - run: pnpm install --frozen-lockfile
+      - run: npm ci
 
-      - name: Guard a real publish behind explicit confirmation
-        if: ${{ !inputs.dry_run && inputs.confirm != 'publish' }}
+      - name: Guard a real release behind explicit confirmation
+        if: ${{ !inputs.dry_run && inputs.confirm != 'release' }}
         run: |
-          echo "::error::Refusing to publish: set dry_run=false AND type 'publish' in confirm."
+          echo "::error::拒绝发布：请同时把 dry_run 设为 false，并在 confirm 里输入 release。"
           exit 1
 
       - name: Verify
-        run: pnpm verify
+        run: npm run verify
 
-      - name: Read version
-        id: version
-        run: echo "value=$(node -p "require('./packages/core/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Publish
-        if: ${{ !inputs.dry_run }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          # Provenance requires publishing from CI with OIDC; pnpm forwards it.
-          NPM_CONFIG_PROVENANCE: 'true'
-        run: node scripts/publish.mjs --tag ${{ inputs.dist_tag }}
+      - name: Check the version matches
+        run: |
+          actual=$(node -p "require('./package.json').version")
+          if [ "$actual" != "${{ inputs.version }}" ]; then
+            echo "::error::package.json 的版本是 $actual，与输入的 ${{ inputs.version }} 不一致。"
+            exit 1
+          fi
 
       - name: Dry run
         if: ${{ inputs.dry_run }}
-        run: node scripts/publish.mjs --dry-run
+        run: echo "演练完成：验证通过，版本 ${{ inputs.version }}。未打标签。"
 
       - name: Tag the release
         if: ${{ !inputs.dry_run }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "v${{ steps.version.outputs.value }}"
-          git push origin "v${{ steps.version.outputs.value }}"
+          git tag -a "v${{ inputs.version }}" -m "v${{ inputs.version }}"
+          git push origin "v${{ inputs.version }}"

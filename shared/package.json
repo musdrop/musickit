@@ -1,0 +1,20 @@
+{
+  "name": "@musickit/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "跨作品复用的创作资源：乐器、效果、模式与采样",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "import": "./index.ts"
+    },
+    "./instruments/*": "./instruments/*.ts",
+    "./effects/*": "./effects/*.ts",
+    "./patterns/*": "./patterns/*.ts"
+  },
+  "dependencies": {
+    "@musickit/core": "*",
+    "@musickit/strudel": "*"
+  }
+}

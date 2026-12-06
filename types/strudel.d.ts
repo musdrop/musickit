@@ -2,9 +2,13 @@
  * Type declarations for @strudel/core and @strudel/mini.
  *
  * Strudel 1.3.0 ships no types. These declarations cover the surface MusicKit
- * actually uses, derived from observed behaviour (see docs/phase-0-validation.md),
- * not from upstream source. They are intentionally narrow: adding a parameter
- * here is a deliberate act, not automatic.
+ * uses, derived from observed behaviour, not from upstream source.
+ *
+ * IMPORTANT — this is deliberately NOT a whitelist of allowed music functions.
+ * Strudel has 800+ chainable methods and `Pattern` accepts any of them through
+ * the index signature below, so work code may use the full Strudel API without
+ * a type error. Only the members MusicKit itself depends on are declared
+ * explicitly, to give those a precise signature.
  */
 
 declare module '@strudel/core' {
@@ -49,9 +53,13 @@ declare module '@strudel/core' {
     sound(value: string | Pattern<unknown>): Pattern<T>;
     note(value: string | number | Pattern<unknown>): Pattern<T>;
     n(value: number | string | Pattern<unknown>): Pattern<T>;
-    gain(value: number | Pattern<unknown>): Pattern<T>;
-    pan(value: number | Pattern<unknown>): Pattern<T>;
-    velocity(value: number | Pattern<unknown>): Pattern<T>;
+    /**
+     * 增益。接受数字或 mini-notation 字符串——`'<0.5 1>'` 这类逐小节变化的
+     * 写法是合法的，框架必须放行而不是要求它先被解析。
+     */
+    gain(value: number | string | Pattern<unknown>): Pattern<T>;
+    pan(value: number | string | Pattern<unknown>): Pattern<T>;
+    velocity(value: number | string | Pattern<unknown>): Pattern<T>;
 
     slow(factor: number): Pattern<T>;
     fast(factor: number): Pattern<T>;
@@ -77,8 +85,16 @@ declare module '@strudel/core' {
     attack(value: number | Pattern<unknown>): Pattern<T>;
     decay(value: number | Pattern<unknown>): Pattern<T>;
     speed(value: number | Pattern<unknown>): Pattern<T>;
+    struct(value: string | Pattern<unknown>): Pattern<T>;
 
-    [key: string]: unknown;
+    /**
+     * 其余 Strudel 链式方法。
+     *
+     * 刻意不逐个声明：把可用函数写成清单会限制音乐表达，而 Strudel 的完整
+     * API 本来就是开放的。任何未声明的链式方法在这里都是合法的。
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [key: string]: any;
   }
 
   /**

@@ -1,62 +1,25 @@
 {
   "name": "@musickit/renderer",
   "version": "0.1.0",
-  "description": "Offline rendering, WAV encoding and stem export",
+  "private": true,
+  "description": "离线渲染、WAV 编码与分轨导出",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
     },
     "./worker": {
-      "types": "./dist/render-worker.d.ts",
-      "import": "./dist/render-worker.js"
+      "types": "./src/render-worker.ts",
+      "import": "./src/render-worker.ts"
     }
   },
-  "files": [
-    "dist"
-  ],
-  "sideEffects": false,
-  "license": "AGPL-3.0-or-later",
-  "publishConfig": {
-    "access": "public"
-  },
-  "keywords": [
-    "music",
-    "wav",
-    "render",
-    "offline-rendering",
-    "stems"
-  ],
-  "engines": {
-    "node": ">=22"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/musdrop/musickit.git",
-    "directory": "packages/renderer"
-  },
-  "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -p tsconfig.build.json",
-    "clean": "node -e \"const fs=require(`\"node:fs`\");for(const f of [`\"dist`\",`\"tsconfig.build.tsbuildinfo`\"])fs.rmSync(f,{recursive:true,force:true})\"",
-    "test": "vitest run",
-    "prepublishOnly": "pnpm run build"
-  },
   "dependencies": {
-    "@musickit/core": "workspace:*",
-    "@musickit/audio": "workspace:*",
-    "@musickit/strudel": "workspace:*",
+    "@musickit/core": "*",
+    "@musickit/audio": "*",
+    "@musickit/strudel": "*",
     "@strudel/core": "1.3.0",
     "node-web-audio-api": "2.3.0",
     "superdough": "1.4.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22.10.2"
-  },
-  "author": {
-    "name": "hujinhui"
   }
 }

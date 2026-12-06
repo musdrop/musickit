@@ -36,9 +36,9 @@ s('white').decay(0.09).sustain(0).gain(0.5)  // 军鼓感
 ```
 
 当前版本**没有捆绑鼓组采样**。要么像示例那样用合成器做鼓，
-要么把真实文件放进 `public/samples/` 注册。
+要么把真实文件放进 `shared/samples/ 或作品自己的 assets/samples/` 注册。
 
-查当前可用音色：`npx musickit instruments`。
+查当前可用音色：`npm run instruments`。
 
 ## 常用参数
 
@@ -107,7 +107,7 @@ import { every, jux, rev, sometimesBy, echo, palindrome, iter } from '@strudel/c
 ## 调试 pattern
 
 ```bash
-npx musickit events my-song --track bass --from-bar 0 --to-bar 2
+npm run events -- my-song/main --track bass --from-bar 0 --to-bar 2
 ```
 
 什么都打印不出来，就说明这个 pattern 是静的。常见原因：休止符盖住了整个

@@ -1,19 +1,23 @@
 /**
- * CLI entry point (spec §13).
+ * CLI 入口（规格 §13）。
  *
- * Design rule that matters most for agents (§13.6):
- *   - with `--json`, stdout carries ONLY structured JSON
- *   - all human/progress output goes to stderr
- *   - failures exit non-zero with a stable `error.type`
+ * 对 Agent 最重要的一条设计规则（§13.6）：
+ *   - 带 `--json` 时，stdout 只有结构化 JSON
+ *   - 人类可读的进度与日志全部走 stderr
+ *   - 失败时非零退出码，并给出稳定的 `error.type`
+ *
+ * 作品标识使用 `<work-id>/<composition-id>`。只写 composition id 也能解析，
+ * 前提是它在整个仓库里唯一。
  */
 
 import { Command } from 'commander';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { findProjectRoot, loadProject, selectComposition } from './project.ts';
+import { describeAvailableIds, findRepoRoot, loadAllWorks, selectComposition, workDirOf } from './project.ts';
+import type { WorksSnapshot } from './project.ts';
 import { CliError, ErrorType, EXIT, emitJson, emitLog, emitText } from './output.ts';
-import { checkProject, describeComposition } from './commands/check.ts';
+import { checkWorks, describeComposition } from './commands/check.ts';
 import { inspectComposition, queryEvents } from './commands/inspect.ts';
 import { renderComposition, writeAnalysis } from './commands/render.ts';
 import { exportMidi } from './commands/midi.ts';
@@ -26,14 +30,14 @@ import type { BitDepth } from '@musickit/renderer';
 
 const VERSION = '0.1.0';
 
-/** Every subcommand accepts these. */
+/** 每个子命令都接受这些选项。 */
 interface GlobalOptions {
   json?: boolean;
 }
 
 const JSON_OPTION: [string, string] = [
   '--json',
-  'emit machine-readable JSON on stdout (all logs go to stderr)',
+  '在 stdout 输出机器可读 JSON（日志走 stderr）',
 ];
 
 function wantsJson(options: GlobalOptions | undefined): boolean {
@@ -41,23 +45,20 @@ function wantsJson(options: GlobalOptions | undefined): boolean {
 }
 
 /**
- * Wrap a command action with uniform error handling.
+ * 统一错误处理包装。
  *
- * Every failure becomes either JSON (stdout) or a readable message (stderr),
- * always with a non-zero exit code.
+ * 任何失败都会变成 JSON（stdout）或可读信息（stderr），并且总是非零退出。
  */
 function action<Args extends unknown[]>(
   handler: (...args: Args) => Promise<void> | void,
 ): (...args: Args) => Promise<void> {
   return async (...args: Args) => {
-    // Extract the options bag (commander appends it last for most signatures;
-    // for zero-argument commands it is the only argument).
     const options = (args.find(
       (a) => a !== null && typeof a === 'object' && !Array.isArray(a),
     ) ?? {}) as GlobalOptions;
     const json = wantsJson(options);
 
-    // Strudel logs to stdout on import; keep JSON output parseable.
+    // Strudel 在导入时会往 stdout 打装饰性横幅，JSON 模式下必须压住
     if (json) captureStrayStdout();
 
     try {
@@ -69,6 +70,10 @@ function action<Args extends unknown[]>(
         } else {
           emitLog(`\n✗ ${error.message}`);
           if (error.hint) emitLog(`\n  ${error.hint}`);
+          const details = error.details as unknown;
+          if (details && !Array.isArray(details)) {
+            for (const line of String(details).split('\n')) emitLog(`  ${line}`);
+          }
         }
         process.exitCode = error.exitCode;
         return;
@@ -85,7 +90,7 @@ function action<Args extends unknown[]>(
           },
         });
       } else {
-        emitLog(`\n✗ Unexpected error: ${err.message}`);
+        emitLog(`\n✗ 未预期的错误：${err.message}`);
         if (err.stack) emitLog(err.stack.split('\n').slice(0, 8).join('\n'));
       }
       process.exitCode = EXIT.FAILURE;
@@ -98,8 +103,8 @@ function action<Args extends unknown[]>(
 function parseBitDepth(value: string): BitDepth {
   const parsed = Number.parseInt(value, 10);
   if (parsed !== 16 && parsed !== 24 && parsed !== 32) {
-    throw new CliError(ErrorType.USAGE_ERROR, `Unsupported bit depth "${value}".`, {
-      hint: 'Use 16, 24 or 32.',
+    throw new CliError(ErrorType.USAGE_ERROR, `不支持的位深 "${value}"。`, {
+      hint: '使用 16、24 或 32。',
     });
   }
   return parsed;
@@ -109,16 +114,33 @@ function parseBar(value: string | undefined, label: string): number | undefined 
   if (value === undefined) return undefined;
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed) || parsed < 0) {
-    throw new CliError(ErrorType.USAGE_ERROR, `${label} must be a non-negative integer.`, {
-      hint: 'Bar indices are 0-based.',
+    throw new CliError(ErrorType.USAGE_ERROR, `${label} 必须是非负整数。`, {
+      hint: '小节索引从 0 开始。',
     });
   }
   return parsed;
 }
 
+/** 渲染输出的默认路径：`out/<work>/<composition>.wav`。 */
+function defaultOutputPath(snapshot: WorksSnapshot, composition: { id: string }, extension: string): string {
+  const composition_ = composition as unknown as Parameters<typeof workDirOf>[1];
+  const workDir = workDirOf(snapshot, composition_);
+  const workId = workDir ? workDir.split(/[\\/]/).pop()! : 'work';
+  return join(snapshot.rootDir, 'out', workId, `${composition.id}.${extension}`);
+}
+
 /** Commander reducer for repeatable options. */
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value];
+}
+
+/** 加载快照的快捷方式，命令里反复用到。 */
+async function snapshotOrThrow(): Promise<WorksSnapshot> {
+  const snapshot = await loadAllWorks();
+  for (const failure of snapshot.failures) {
+    emitLog(`  ! 作品 ${failure.workId} 加载失败：${failure.error}`);
+  }
+  return snapshot;
 }
 
 export function buildProgram(): Command {
@@ -127,8 +149,9 @@ export function buildProgram(): Command {
   program
     .name('musickit')
     .description(
-      'MusicKit — compose, preview and render music with coding agents.\n' +
-        'One Strudel cycle equals one bar. Bar indices are 0-based in this CLI.',
+      'MusicKit — 用代码写音乐，让 Coding Agent 也能创作与渲染。\n' +
+        '一个 Strudel cycle 等于一个小节。CLI 里的小节索引从 0 开始。\n' +
+        '作品标识：<work-id>/<composition-id>，例如 midnight-drive/main',
     )
     .version(VERSION, '-v, --version')
     .showHelpAfterError();
@@ -136,24 +159,25 @@ export function buildProgram(): Command {
   // ---------------------------------------------------------------- check
   program
     .command('check')
-    .description('validate the project, its compositions and their patterns')
+    .description('校验仓库里的全部作品与其模式')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions) => {
-        const loaded = await loadProject();
-        const report = checkProject(loaded);
+        const snapshot = await snapshotOrThrow();
+        const report = checkWorks(snapshot);
 
         if (wantsJson(options)) {
           emitJson(report);
         } else {
-          emitText(`Project: ${loaded.rootDir}`);
+          emitText(`仓库：${snapshot.rootDir}`);
           emitText(
-            `Compositions: ${report.compositions}   Tracks: ${report.tracks}   Events: ${report.events}`,
+            `作品目录：${report.works}   作品：${report.compositions}   ` +
+              `轨道：${report.tracks}   事件：${report.events}`,
           );
           for (const error of report.errors) emitLog(`  ✗ [${error.code}] ${error.message}`);
           for (const warning of report.warnings) emitLog(`  ! [${warning.code}] ${warning.message}`);
           emitText(
-            report.success ? '\n✓ Project is valid.' : `\n✗ ${report.errors.length} error(s).`,
+            report.success ? '\n✓ 仓库有效。' : `\n✗ ${report.errors.length} 个错误。`,
           );
         }
 
@@ -164,26 +188,40 @@ export function buildProgram(): Command {
   // ----------------------------------------------------------------- list
   program
     .command('list')
-    .description('list every composition in the project')
+    .description('列出仓库里的全部作品')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions) => {
-        const loaded = await loadProject();
-        const items = loaded.project.compositions.map((c) => ({
-          id: c.id,
-          title: c.title,
-          bpm: c.bpm,
-          bars: c.bars,
-          tracks: c.tracks.length,
-          sections: c.sections?.length ?? 0,
-          seed: c.seed ?? null,
+        const snapshot = await snapshotOrThrow();
+        const items = snapshot.works.map((work) => ({
+          workId: work.workId,
+          workDir: work.workDir,
+          compositions: work.compositions.map((c) => ({
+            id: c.id,
+            qualifiedId: `${work.workId}/${c.id}`,
+            title: c.title,
+            bpm: c.bpm,
+            bars: c.bars,
+            tracks: c.tracks.length,
+            sections: c.sections?.length ?? 0,
+            seed: c.seed ?? null,
+          })),
         }));
 
         if (wantsJson(options)) {
-          emitJson({ success: true, data: { rootDir: loaded.rootDir, compositions: items } });
+          emitJson({ success: true, data: { rootDir: snapshot.rootDir, works: items } });
         } else {
-          emitText(`Compositions in ${loaded.rootDir}:\n`);
-          for (const c of loaded.project.compositions) emitText(`  ${describeComposition(c)}`);
+          emitText(`作品目录 ${snapshot.rootDir}/works\n`);
+          for (const work of snapshot.works) {
+            emitText(`${work.workId}/`);
+            for (const c of work.compositions) emitText(`  ${describeComposition(snapshot, c)}`);
+          }
+          if (snapshot.failures.length > 0) {
+            emitText('\n加载失败：');
+            for (const failure of snapshot.failures) {
+              emitLog(`  ✗ ${failure.workId}：${failure.error}`);
+            }
+          }
         }
       }),
     );
@@ -191,19 +229,19 @@ export function buildProgram(): Command {
   // -------------------------------------------------------------- inspect
   program
     .command('inspect')
-    .description('show the structure and event statistics of one composition')
-    .argument('<composition>', 'composition id')
-    .option('--symbolic', 'include symbolic analysis (density, pitch range, silent bars)')
+    .description('查看单个作品的结构与事件统计')
+    .argument('<composition>', '作品标识，例如 midnight-drive/main')
+    .option('--symbolic', '附加符号分析（密度、音域、静音小节）')
     .option(...JSON_OPTION)
     .action(
       action(async (compositionId: string, options: GlobalOptions & { symbolic?: boolean }) => {
-        const loaded = await loadProject();
-        const report = inspectComposition(loaded, compositionId);
+        const snapshot = await snapshotOrThrow();
+        const report = inspectComposition(snapshot, compositionId);
 
         // 符号分析不需要渲染音频，成本很低，适合 agent 频繁调用（规格 §14.1）
         let symbolic: ReturnType<typeof analyzeSymbolic> | undefined;
         if (options.symbolic) {
-          const composition = selectComposition(loaded.project, compositionId);
+          const composition = selectComposition(snapshot, compositionId);
           const { plan } = compileComposition(composition);
           symbolic = analyzeSymbolic(plan!);
         }
@@ -214,22 +252,22 @@ export function buildProgram(): Command {
         }
 
         emitText(`${report.title}  (${report.id})`);
-        emitText(`  ${report.bpm} BPM, ${report.timeSignature.join('/')}, ${report.bars} bars`);
-        emitText(`  Duration: ${report.durationSeconds.toFixed(2)}s   Revision: ${report.revision}`);
-        emitText(`  Events: ${report.totalEvents}\n`);
+        emitText(`  ${report.bpm} BPM, ${report.timeSignature.join('/')}, ${report.bars} 小节`);
+        emitText(`  时长：${report.durationSeconds.toFixed(2)}s   revision：${report.revision}`);
+        emitText(`  事件：${report.totalEvents}\n`);
 
         if (report.sections.length > 0) {
-          emitText('Sections:');
+          emitText('段落：');
           for (const s of report.sections) {
-            emitText(`  bars [${s.startBar}, ${s.endBar})  ${s.name}`);
+            emitText(`  小节 [${s.startBar}, ${s.endBar})  ${s.name}`);
           }
           emitText('');
         }
 
-        emitText('Tracks:');
+        emitText('轨道：');
         for (const t of report.tracks) {
-          const range = t.pitchRange ? `  pitch ${t.pitchRange[0]}-${t.pitchRange[1]}` : '';
-          emitText(`  ${t.id.padEnd(10)} ${String(t.eventCount).padStart(5)} events${range}`);
+          const range = t.pitchRange ? `  音高 ${t.pitchRange[0]}-${t.pitchRange[1]}` : '';
+          emitText(`  ${t.id.padEnd(10)} ${String(t.eventCount).padStart(5)} 事件${range}`);
         }
 
         if (symbolic) {
@@ -240,7 +278,7 @@ export function buildProgram(): Command {
             `  静音小节    ${silent.length === 0 ? '无' : `${silent.length} 个：${silent.join(', ')}`}`,
           );
           if (silent.length > 0 && silent.length < symbolic.bars) {
-            emitLog(`  ! 这些小节没有声音，如果不是有意的，检查对应轨道的 arrange / mask`);
+            emitLog(`  ! 这些小节没有声音；如果不是有意的，检查对应轨道的 arrange / mask`);
           }
         }
       }),
@@ -249,12 +287,12 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- events
   program
     .command('events')
-    .description('query musical events (bar ranges are 0-based, half-open)')
-    .argument('<composition>', 'composition id')
-    .option('--track <id>', 'only this track')
-    .option('--from-bar <n>', 'start bar (inclusive, 0-based)')
-    .option('--to-bar <n>', 'end bar (exclusive, 0-based)')
-    .option('--limit <n>', 'maximum events to return', '500')
+    .description('查询实际音乐事件（小节区间左闭右开，从 0 开始）')
+    .argument('<composition>', '作品标识')
+    .option('--track <id>', '只看这条轨')
+    .option('--from-bar <n>', '起始小节（含）')
+    .option('--to-bar <n>', '结束小节（不含）')
+    .option('--limit <n>', '最多返回多少事件', '500')
     .option(...JSON_OPTION)
     .action(
       action(
@@ -267,8 +305,8 @@ export function buildProgram(): Command {
             limit?: string;
           },
         ) => {
-          const loaded = await loadProject();
-          const report = queryEvents(loaded, compositionId, {
+          const snapshot = await snapshotOrThrow();
+          const report = queryEvents(snapshot, compositionId, {
             ...(options.track ? { trackId: options.track } : {}),
             ...(options.fromBar ? { fromBar: parseBar(options.fromBar, '--from-bar')! } : {}),
             ...(options.toBar ? { toBar: parseBar(options.toBar, '--to-bar')! } : {}),
@@ -281,15 +319,15 @@ export function buildProgram(): Command {
           }
 
           emitText(
-            `${report.compositionId} bars [${report.fromBar}, ${report.toBar}) ` +
-              `track=${report.trackId}: ${report.total} event(s)` +
-              (report.truncated ? ` (showing ${report.returned})` : ''),
+            `${report.compositionId} 小节 [${report.fromBar}, ${report.toBar}) ` +
+              `track=${report.trackId}：${report.total} 个事件` +
+              (report.truncated ? `（显示 ${report.returned} 个）` : ''),
           );
           for (const e of report.events) {
             const pitch = e.note ? ` ${e.note}` : '';
             const sample = e.sample ? ` (${e.sample})` : '';
             emitText(
-              `  bar ${String(e.bar).padStart(3)} (+${e.startSeconds.toFixed(3)}s) ` +
+              `  小节 ${String(e.bar).padStart(3)} (+${e.startSeconds.toFixed(3)}s) ` +
                 `${e.type}${pitch}${sample}`,
             );
           }
@@ -300,15 +338,15 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- render
   program
     .command('render')
-    .description('render a composition to WAV')
-    .argument('<composition>', 'composition id')
-    .option('-o, --output <path>', 'output WAV path')
-    .option('--sample-rate <n>', 'sample rate in Hz', '48000')
-    .option('--bit-depth <n>', '16, 24 or 32', '24')
-    .option('--tail <seconds>', 'extra seconds rendered for effect tails')
-    .option('--stems', 'also render one WAV per track into stems/', false)
-    .option('--stem <id>', 'render only these stems (repeatable)', collect, [] as string[])
-    .option('--no-analyze', 'skip writing the analysis JSON')
+    .description('渲染作品为 WAV')
+    .argument('<composition>', '作品标识')
+    .option('-o, --output <path>', '输出 WAV 路径')
+    .option('--sample-rate <n>', '采样率 Hz', '48000')
+    .option('--bit-depth <n>', '16、24 或 32', '24')
+    .option('--tail <seconds>', '为效果尾音额外渲染的秒数')
+    .option('--stems', '同时把每条轨渲染到 stems/', false)
+    .option('--stem <id>', '只渲染指定分轨（可重复）', collect, [] as string[])
+    .option('--no-analyze', '不写分析 JSON')
     .option(...JSON_OPTION)
     .action(
       action(
@@ -324,12 +362,13 @@ export function buildProgram(): Command {
             analyze: boolean;
           },
         ) => {
-          const loaded = await loadProject();
+          const snapshot = await snapshotOrThrow();
+          const composition = selectComposition(snapshot, compositionId);
           const outputPath = resolve(
-            options.output ?? join(loaded.rootDir, 'out', `${compositionId}.wav`),
+            options.output ?? defaultOutputPath(snapshot, composition, 'wav'),
           );
 
-          const report = await renderComposition(loaded, {
+          const report = await renderComposition(snapshot, {
             compositionId,
             outputPath,
             sampleRate: Number.parseInt(options.sampleRate, 10),
@@ -345,7 +384,7 @@ export function buildProgram(): Command {
             analysisPath = outputPath.replace(/\.wav$/i, '.analysis.json');
             const result = await writeAnalysis(outputPath, analysisPath);
             if (result.ok) analysis = result.report;
-            else emitLog(`! analysis failed: ${result.error}`);
+            else emitLog(`! 分析失败：${result.error}`);
           }
 
           if (wantsJson(options)) {
@@ -357,17 +396,17 @@ export function buildProgram(): Command {
                 : {}),
             });
           } else {
-            emitText(`Rendered ${report.compositionId} (revision ${report.revision})`);
+            emitText(`已渲染 ${report.compositionId}（revision ${report.revision}）`);
             for (const artifact of report.artifacts) {
-              const label = artifact.trackId ? `stem ${artifact.trackId}` : 'mix';
+              const label = artifact.trackId ? `分轨 ${artifact.trackId}` : '混音';
               emitText(
                 `  ${label.padEnd(16)} ${artifact.path}  ` +
                   `${(artifact.bytes / 1024).toFixed(0)} KiB, ` +
-                  `${artifact.durationSeconds.toFixed(2)}s, ${artifact.eventsScheduled} events`,
+                  `${artifact.durationSeconds.toFixed(2)}s, ${artifact.eventsScheduled} 个事件`,
               );
             }
             for (const failure of report.failures) emitLog(`  ✗ ${failure.path}: ${failure.error}`);
-            if (analysisPath) emitText(`  analysis         ${analysisPath}`);
+            if (analysisPath) emitText(`  分析             ${analysisPath}`);
           }
 
           if (report.failures.length > 0) process.exitCode = EXIT.FAILURE;
@@ -378,10 +417,10 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- export
   program
     .command('export')
-    .description('export a composition to another format')
-    .argument('<composition>', 'composition id')
+    .description('导出作品为其他格式')
+    .argument('<composition>', '作品标识')
     .option('--format <format>', 'midi', 'midi')
-    .option('-o, --output <path>', 'output path')
+    .option('-o, --output <path>', '输出路径')
     .option(...JSON_OPTION)
     .action(
       action(
@@ -390,20 +429,18 @@ export function buildProgram(): Command {
           options: GlobalOptions & { format: string; output?: string },
         ) => {
           if (options.format !== 'midi') {
-            throw new CliError(
-              ErrorType.USAGE_ERROR,
-              `Unsupported export format "${options.format}".`,
-              { hint: 'The first version supports --format midi.' },
-            );
+            throw new CliError(ErrorType.USAGE_ERROR, `不支持的导出格式 "${options.format}"。`, {
+              hint: '当前支持 --format midi。',
+            });
           }
 
-          const loaded = await loadProject();
-          const composition = selectComposition(loaded.project, compositionId);
+          const snapshot = await snapshotOrThrow();
+          const composition = selectComposition(snapshot, compositionId);
           const { plan } = compileComposition(composition);
 
           const result = exportMidi(plan!);
           const outputPath = resolve(
-            options.output ?? join(loaded.rootDir, 'out', `${compositionId}.mid`),
+            options.output ?? defaultOutputPath(snapshot, composition, 'mid'),
           );
           mkdirSync(dirname(outputPath), { recursive: true });
           writeFileSync(outputPath, result.bytes);
@@ -423,10 +460,10 @@ export function buildProgram(): Command {
               ...(result.warnings.length > 0 ? { warnings: result.warnings } : {}),
             });
           } else {
-            emitText(`Exported MIDI: ${outputPath}`);
+            emitText(`已导出 MIDI：${outputPath}`);
             emitText(
-              `  ${result.noteCount} note(s) across ${result.trackCount} track(s), ` +
-                `${result.bytes.length} bytes`,
+              `  ${result.noteCount} 个音符，${result.trackCount} 条轨，` +
+                `${result.bytes.length} 字节`,
             );
             for (const warning of result.warnings) emitLog(`  ! ${warning}`);
           }
@@ -437,15 +474,15 @@ export function buildProgram(): Command {
   // -------------------------------------------------------------- analyze
   program
     .command('analyze')
-    .description('analyze a rendered WAV file')
-    .argument('<wav>', 'path to a rendered WAV')
+    .description('分析已渲染的 WAV')
+    .argument('<wav>', '已渲染的 WAV 路径')
     .option(...JSON_OPTION)
     .action(
       action(async (wavPath: string, options: GlobalOptions) => {
         const absolute = resolve(wavPath);
         if (!existsSync(absolute)) {
-          throw new CliError(ErrorType.USAGE_ERROR, `No such file: ${absolute}`, {
-            hint: 'Render first with `musickit render <composition>`.',
+          throw new CliError(ErrorType.USAGE_ERROR, `没有这个文件：${absolute}`, {
+            hint: '先用 `npm run render -- <composition>` 渲染。',
           });
         }
 
@@ -453,7 +490,7 @@ export function buildProgram(): Command {
         const result = await writeAnalysis(absolute, reportPath);
 
         if (!result.ok) {
-          throw new CliError(ErrorType.RENDER_FAILED, `Analysis failed: ${result.error}`);
+          throw new CliError(ErrorType.RENDER_FAILED, `分析失败：${result.error}`);
         }
 
         if (wantsJson(options)) {
@@ -469,14 +506,14 @@ export function buildProgram(): Command {
             warnings: string[];
           };
           emitText(`${absolute}`);
-          emitText(`  Duration   ${report.durationSeconds}s`);
-          emitText(`  Peak       ${report.peakDbfs} dBFS`);
+          emitText(`  时长       ${report.durationSeconds}s`);
+          emitText(`  峰值       ${report.peakDbfs} dBFS`);
           emitText(`  RMS        ${report.rmsDbfs} dBFS`);
-          emitText(`  Loudness   ${report.integratedLufs ?? 'n/a'} (approximate)`);
-          emitText(`  Clipping   ${report.clippingSamples} sample(s)`);
-          emitText(`  Silence    ${(report.silenceRatio * 100).toFixed(1)}%`);
+          emitText(`  响度       ${report.integratedLufs ?? 'n/a'}（近似）`);
+          emitText(`  削波       ${report.clippingSamples} 个采样`);
+          emitText(`  静音占比   ${(report.silenceRatio * 100).toFixed(1)}%`);
           for (const warning of report.warnings) emitLog(`  ! ${warning}`);
-          emitText(`\n  Report written to ${reportPath}`);
+          emitText(`\n  报告写入 ${reportPath}`);
         }
       }),
     );
@@ -485,7 +522,7 @@ export function buildProgram(): Command {
   // 规格 §9.4：Agent 不应靠猜找音色。清单来自实际注册的合成器，不是手写文档。
   program
     .command('instruments')
-    .description('list available synth voices and noise generators')
+    .description('列出可用合成器音色与噪声发生器')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions) => {
@@ -512,25 +549,25 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- samples
   program
     .command('samples')
-    .description('list local sample files under public/samples')
+    .description('列出 shared/samples 与作品私有采样')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions) => {
-        const loaded = await loadProject();
-        const samples = listSamples(loaded);
+        const snapshot = await snapshotOrThrow();
+        const samples = listSamples(snapshot);
 
         if (wantsJson(options)) {
           emitJson({
             success: true,
-            data: { rootDir: loaded.rootDir, count: samples.length, samples },
+            data: { rootDir: snapshot.rootDir, count: samples.length, samples },
           });
           return;
         }
 
         if (samples.length === 0) {
-          emitText('当前项目没有本地采样。\n');
-          emitText('  这是正常的——项目不捆绑采样，示例里的鼓由合成器生成。');
-          emitText('  需要真实音色时，把 wav 文件放进 public/samples/ 并注册。');
+          emitText('当前仓库没有本地采样。\n');
+          emitText('  这是正常的——框架不捆绑采样，示例里的鼓由合成器生成。');
+          emitText('  需要真实音色时，把 wav 放进 shared/samples/ 或 works/<work>/assets/samples/。');
           return;
         }
 
@@ -545,30 +582,31 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- studio
   program
     .command('studio')
-    .description('start the local Music Studio (web UI)')
-    .option('-p, --port <n>', 'HTTP port', '3000')
-    .option('--no-open', 'do not open a browser automatically')
+    .alias('dev')
+    .description('启动本地 Music Studio')
+    .option('-p, --port <n>', 'HTTP 端口', '3000')
+    .option('--no-open', '不自动打开浏览器')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions & { port: string; open: boolean }) => {
-        const loaded = await loadProject();
+        const snapshot = await snapshotOrThrow();
 
         if (wantsJson(options)) {
-          // JSON 模式下不进入阻塞等待：报告将要监听的信息后立即返回，
-          // 让 agent 能拿到 URL 再自行决定。
+          // JSON 模式不阻塞：报告将要监听的信息后立即返回
           emitJson({
             success: true,
             data: {
-              rootDir: loaded.rootDir,
-              compositions: loaded.project.compositions.length,
+              rootDir: snapshot.rootDir,
+              works: snapshot.works.length,
+              compositions: snapshot.compositions.length,
               port: Number.parseInt(options.port, 10),
-              note: 'JSON 模式不阻塞；请直接运行 `musickit studio` 启动服务。',
+              note: 'JSON 模式不阻塞；请直接运行 `npm run dev` 启动服务。',
             },
           });
           return;
         }
 
-        await startStudio(loaded, {
+        await startStudio(snapshot, {
           port: Number.parseInt(options.port, 10),
           open: options.open !== false,
         });
@@ -578,7 +616,7 @@ export function buildProgram(): Command {
   // --------------------------------------------------------------- doctor
   program
     .command('doctor')
-    .description('check the runtime environment')
+    .description('检查运行环境')
     .option(...JSON_OPTION)
     .action(
       action(async (options: GlobalOptions) => {
@@ -589,20 +627,20 @@ export function buildProgram(): Command {
         checks.push({
           name: 'Node.js',
           ok: major >= 22,
-          detail: `v${nodeVersion}${major >= 22 ? '' : ' (v22+ required for native TypeScript)'}`,
+          detail: `v${nodeVersion}${major >= 22 ? '' : '（原生 TypeScript 需要 v22+）'}`,
         });
 
         try {
           const nwaa = await import('node-web-audio-api');
           const ctx = new nwaa.OfflineAudioContext(1, 128, 48000);
           checks.push({
-            name: 'Web Audio (node-web-audio-api)',
+            name: 'Web Audio（node-web-audio-api）',
             ok: typeof ctx.startRendering === 'function',
-            detail: `OfflineAudioContext available at ${ctx.sampleRate} Hz`,
+            detail: `OfflineAudioContext 可用，${ctx.sampleRate} Hz`,
           });
         } catch (error) {
           checks.push({
-            name: 'Web Audio (node-web-audio-api)',
+            name: 'Web Audio（node-web-audio-api）',
             ok: false,
             detail: (error as Error).message,
           });
@@ -610,34 +648,37 @@ export function buildProgram(): Command {
 
         try {
           await import('superdough');
-          checks.push({ name: 'SuperDough', ok: true, detail: 'synthesis engine loaded' });
+          checks.push({ name: 'SuperDough', ok: true, detail: '合成引擎已加载' });
         } catch (error) {
           checks.push({ name: 'SuperDough', ok: false, detail: (error as Error).message });
         }
 
         try {
-          const root = findProjectRoot();
-          checks.push({ name: 'Project', ok: true, detail: root });
-        } catch {
+          const root = findRepoRoot();
+          const found = await loadAllWorks(root);
           checks.push({
-            name: 'Project',
-            ok: false,
-            detail: 'no MusicKit project found in this directory',
+            name: '作品',
+            ok: true,
+            detail: `${found.works.length} 个目录，${found.compositions.length} 首`,
           });
+        } catch (error) {
+          checks.push({ name: '作品', ok: false, detail: (error as Error).message });
         }
 
         const ok = checks.every((c) => c.ok);
         if (wantsJson(options)) {
           emitJson({ success: ok, data: { checks } });
         } else {
-          emitText('MusicKit environment\n');
+          emitText('MusicKit 环境\n');
           for (const check of checks) {
-            emitText(`  ${check.ok ? '✓' : '✗'} ${check.name.padEnd(32)} ${check.detail}`);
+            emitText(`  ${check.ok ? '✓' : '✗'} ${check.name.padEnd(34)} ${check.detail}`);
           }
         }
         if (!ok) process.exitCode = EXIT.FAILURE;
       }),
     );
+
+  void describeAvailableIds;
 
   return program;
 }

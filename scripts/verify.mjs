@@ -1,26 +1,23 @@
 /**
- * One-command project verification.
+ * 全量验证：提交或报告完成前跑这一条。
  *
- * This is the loop a contributor (or an agent) should run before claiming any
- * change is done, and the same loop CI runs. It is deliberately ordered from
- * cheapest/fastest feedback to slowest:
+ * 顺序刻意从最快反馈到最慢：
  *
- *   1. typecheck   — catches API drift across packages
- *   2. test        — behaviour, including the documented traps
- *   3. build       — proves the publishable artefacts can actually be produced
- *   4. smoke       — renders the example project end-to-end from the build
+ *   1. typecheck — 抓跨包 API 漂移
+ *   2. test      — 行为，包括所有已记录的陷阱
+ *   3. docs      — 链接、命令、语气、索引
+ *   4. render    — 真正渲染一个作品，证明产出音频而不只是能编译
  *
- * Step 3 matters more than it looks: earlier in this project, `tsc` reported
- * success while emitting nothing (stale `.tsbuildinfo`), which would have
- * published an empty package. A green test suite does not prove the build works.
+ * 第 4 步是唯一能证明「音频真的能出来」的检查。绿色的测试套件不证明这一点：
+ * 渲染链路上的任何一处断掉，测试都可能仍然通过。
  *
- * Usage:
- *   node scripts/verify.mjs            full verification
- *   node scripts/verify.mjs --fast     typecheck + tests only
+ * 用法：
+ *   node scripts/verify.mjs             全量
+ *   node scripts/verify.mjs --fast      只跑 typecheck + 测试 + 文档
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -34,16 +31,10 @@ function run(label, command, args, options = {}) {
   process.stdout.write(`\n▶ ${label}\n`);
   const started = Date.now();
   try {
-    // `pnpm` on Windows is a .cmd shim, which needs a shell; everything else is
-    // an absolute executable path and must NOT use one. Passing args with
-    // shell:true is unsafe (they are concatenated, not escaped), so the shell
-    // is enabled only for the shim case.
-    const needsShell = process.platform === 'win32' && command === 'pnpm';
     execFileSync(command, args, {
       cwd: options.cwd ?? root,
       stdio: 'inherit',
-      shell: needsShell,
-      timeout: options.timeout ?? 600_000,
+      timeout: options.timeout ?? 900_000,
       env: { ...process.env, ...(options.env ?? {}) },
     });
     const elapsed = ((Date.now() - started) / 1000).toFixed(1);
@@ -61,60 +52,63 @@ function runNode(label, script) {
 }
 
 // ---------------------------------------------------------------- 1. typecheck
-run('typecheck', 'pnpm', ['-r', '--filter', './packages/**', 'typecheck']);
+runNode('typecheck', 'typecheck.mjs');
 
 // ------------------------------------------------------------------- 2. tests
-run('tests', 'pnpm', ['-r', '--filter', './packages/**', 'test']);
+run('tests', process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run']);
 
 // -------------------------------------------------------------------- 3. docs
-// 文档腐烂是静默的：链接指向已删文件、正文写着旧数字、提到不存在的命令。
+// 文档腐烂是静默的：链接指向已删文件、提到不存在的命令、正文写着旧数字。
 // 这些都不会让测试变红，但会误导使用者。放在前面因为它最快。
 runNode('docs', 'check-docs.mjs');
 
 if (!fast) {
-  // ----------------------------------------------------------------- 3. build
-  runNode('build', 'build.mjs');
-
-  // ----------------------------------------------------------------- 4. smoke
-  // Render the example project through the BUILT CLI, not the source. This is
-  // the only step that proves a consumer could actually use what we ship.
-  const example = join(root, 'examples', 'multitrack-song');
+  // ---------------------------------------------------------------- 4. render
+  // 真的渲染一个作品。这是唯一证明「能出音频」的一步。
   const cli = join(root, 'packages', 'cli', 'bin', 'musickit.js');
-  const out = join(example, 'out', 'verify-smoke.wav');
+  const workId = findSmokeWork();
 
-  if (existsSync(example) && existsSync(cli)) {
-    rmSync(out, { force: true });
+  if (workId && existsSync(cli)) {
+    const out = join(root, 'out', workId, 'verify-smoke.wav');
+
     run('smoke: check', process.execPath, [cli, 'check', '--json'], {
-      cwd: example,
       env: { NO_COLOR: '1' },
     });
-    run('smoke: render', process.execPath, [cli, 'render', 'midnight-drive', '-o', out, '--no-analyze'], {
-      cwd: example,
-      timeout: 300_000,
-    });
+
+    run(
+      'smoke: render',
+      process.execPath,
+      [cli, 'render', `${workId}/main`, '-o', out, '--no-analyze'],
+      { timeout: 600_000 },
+    );
 
     if (!existsSync(out)) {
-      process.stderr.write('\n✗ smoke: render produced no WAV file\n');
+      process.stderr.write('\n✗ 冒烟渲染没有产出 WAV 文件\n');
       steps.push({ label: 'smoke: artefact', ok: false });
       failures++;
     } else {
-      process.stdout.write('✓ smoke: WAV produced\n');
+      process.stdout.write('✓ 冒烟渲染产出 WAV\n');
       rmSync(out, { force: true });
     }
   } else {
-    process.stdout.write('\n… smoke skipped (example or CLI not present)\n');
-  }
-
-  // ------------------------------------------------------- 5. scaffold check
-  // Proves the thing a USER actually receives works: pack tarballs, create a
-  // project from them, and render audio in it. Everything above can pass while
-  // `npx create-musickit` hands someone a broken project.
-  if (existsSync(join(root, 'packages', 'create-musickit'))) {
-    runNode('scaffold-check', 'scaffold-check.mjs');
+    process.stdout.write('\n… 冒烟渲染跳过（没有可用的作品或 CLI）\n');
   }
 }
 
-// --------------------------------------------------------------- summary
+/** 挑一个用于冒烟渲染的作品：优先 midnight-drive，否则第一个。 */
+function findSmokeWork() {
+  const worksDir = join(root, 'works');
+  if (!existsSync(worksDir)) return undefined;
+  if (existsSync(join(worksDir, 'midnight-drive', 'index.ts'))) return 'midnight-drive';
+
+  const first = readdirSync(worksDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_'))
+    .map((entry) => entry.name)
+    .sort()[0];
+  return first;
+}
+
+// ------------------------------------------------------------------- 摘要
 process.stdout.write(`\n${'─'.repeat(52)}\n`);
 for (const step of steps) {
   const time = step.elapsed ? ` (${step.elapsed}s)` : '';
@@ -123,8 +117,8 @@ for (const step of steps) {
 process.stdout.write(`${'─'.repeat(52)}\n`);
 
 if (failures > 0) {
-  process.stderr.write(`\n${failures} verification step(s) failed.\n`);
+  process.stderr.write(`\n${failures} 个验证步骤失败。\n`);
   process.exit(1);
 }
 
-process.stdout.write('\nAll verification steps passed.\n');
+process.stdout.write('\n全部验证步骤通过。\n');

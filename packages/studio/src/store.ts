@@ -36,7 +36,10 @@ export interface StudioEvent {
 }
 
 export interface StudioComposition {
+  /** 完整标识 `<work-id>/<composition-id>`。 */
   id: string;
+  /** 所属作品目录名。 */
+  workId: string;
   title: string;
   bpm: number;
   bars: number;
