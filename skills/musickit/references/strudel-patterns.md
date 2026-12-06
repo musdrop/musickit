@@ -78,6 +78,32 @@ stack(
 被 `.slow(4)` 拉长到四小节的音符是**一个事件**，不是四个——MusicKit 查询
 完整区间，不会每小节重触发一次。
 
+## 完整 Strudel 可用
+
+`@musickit/strudel` 只重导出了 17 个常用函数。Strudel 有 888 个，
+其余的直接从 `@strudel/core` 导入即可，Pattern 对象完全兼容：
+
+```ts
+import { note } from '@musickit/strudel';
+import { every, jux, rev, sometimesBy, echo, palindrome, iter } from '@strudel/core';
+```
+
+**例外**：`withSeed` 必须用 `@musickit/strudel` 的封装。裸 Strudel 版本
+只接受函数，传数字会静默产生空 pattern。
+
+## 参数键名会被改写
+
+链式方法名与最终参数名不同。实测对照：
+
+| 写法 | 事件里的键 |
+| --- | --- |
+| `.lpf(400)` | `cutoff: 400` |
+| `.hpf(400)` | `hcutoff: 400` |
+| `.gain(0.5)` | `gain: 0.5` |
+| `.room(0.3)` | `room: 0.3` |
+
+参数本身正常生效，只是 `musickit events` 里看到的是 `cutoff` 而不是 `lpf`。
+
 ## 调试 pattern
 
 ```bash

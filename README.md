@@ -204,6 +204,7 @@ pnpm verify      # typecheck → 测试 → 文档检查 → 构建 → 渲染�
 | [docs/studio.md](docs/studio.md) | Studio 架构、热更新实现 |
 | [docs/mixing.md](docs/mixing.md) | 增益链实现、总线处理的取舍 |
 | [docs/reproducibility.md](docs/reproducibility.md) | 确定性边界 |
+| [docs/expressiveness.md](docs/expressiveness.md) | 表达能力边界：哪些 Strudel 用法受限及绕过方式 |
 | [docs/licensing.md](docs/licensing.md) | 许可证义务、依赖许可状况 |
 
 创作类文档位于 `skills/musickit/`，随 Skill 分发给用户项目。
