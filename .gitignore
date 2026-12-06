@@ -6,6 +6,10 @@ node_modules/
 out/
 .musickit/
 
+# Studio 前端 bundle。由 npm run dev / npm run build:studio 现场构建，
+# 属于派生产物，不入库。
+dist/
+
 # 类型检查与工具产物
 *.tsbuildinfo
 
