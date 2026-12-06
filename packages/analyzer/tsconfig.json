@@ -1,8 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": true,
-    "types": ["node"]
-  },
+  "extends": "../../tsconfig.typecheck.json",
   "include": ["src/**/*.ts", "test/**/*.ts", "../../types/**/*.d.ts"]
 }
