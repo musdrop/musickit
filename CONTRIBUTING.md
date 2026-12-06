@@ -18,7 +18,7 @@ CI 在 Linux 和 Windows、Node 22 和 24 上跑同一个脚本。
 **1. 断言行为，不要断言字节。** 作品一旦用了混响或延迟，渲染出的 WAV
 **不是**逐字节可复现的——superdough 用 `Math.random()` 生成脉冲响应。
 断言事件列表，或断言音频属性（峰值/RMS/时长/是否削波），绝不要断言哈希。
-见 [reproducibility.md](reproducibility.md)。
+见 [reproducibility.md](docs/reproducibility.md)。
 
 **2. 每次渲染需要独立进程。** superdough 每进程只能绑定一个
 `AudioContext`。同进程内第二次渲染会抛异常。分轨走 worker 就是因此，
@@ -67,7 +67,7 @@ CI 在 Linux 和 Windows、Node 22 和 24 上跑同一个脚本。
 
 ## 发布
 
-仅维护者。见 [releasing.md](releasing.md)。简而言之：
+仅维护者。见 [releasing.md](docs/releasing.md)。简而言之：
 
 ```bash
 node scripts/version.mjs 0.2.0
@@ -83,6 +83,6 @@ node scripts/publish.mjs
 
 MusicKit 采用 AGPL-3.0-or-later，因为它集成了同样为 AGPL 的 Strudel 与
 superdough。贡献按同一许可证接受。提议改动依赖结构前请先读
-[licensing.md](licensing.md)。
+[licensing.md](docs/licensing.md)。
 
 不要添加来源或再分发条款说不清的音频素材。
