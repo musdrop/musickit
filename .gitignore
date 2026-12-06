@@ -28,3 +28,7 @@ pnpm-debug.log*
 # env
 .env
 .env.local
+
+# 打包时从仓库根 templates/ 复制进 create-musickit，不入库
+packages/create-musickit/templates/
+.release/

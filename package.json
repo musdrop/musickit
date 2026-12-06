@@ -15,6 +15,8 @@
     "test:watch": "pnpm -r --parallel --filter \"./packages/**\" test --watch",
     "verify": "node scripts/verify.mjs",
     "release:check": "node scripts/release-check.mjs",
+    "scaffold:check": "node scripts/scaffold-check.mjs",
+    "pack": "node scripts/pack.mjs",
     "version:packages": "node scripts/version.mjs"
   },
   "devDependencies": {

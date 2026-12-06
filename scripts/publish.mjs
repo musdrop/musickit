@@ -23,7 +23,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Publish order (dependency order) — a dependency must exist first. */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli'];
+const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli', 'create-musickit'];
 
 const argv = process.argv.slice(2);
 const dryRun = argv.includes('--dry-run');
@@ -40,7 +40,7 @@ function run(command, args, cwd) {
   return execFileSync(command, args, {
     cwd,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: process.platform === 'win32' && command !== process.execPath,
     timeout: 600_000,
   });
 }
@@ -92,7 +92,7 @@ if (!dryRun) {
         cwd: root,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
-        shell: process.platform === 'win32',
+        shell: process.platform === 'win32' && command !== process.execPath,
       }).trim();
       if (published === version) {
         log(`✗ ${manifest.name}@${version} is already published. Bump the version first.`);
@@ -129,8 +129,11 @@ for (const name of ORDER) {
   log(`▸ ${manifest.name}@${manifest.version}`);
   run('pnpm', args, cwd);
 
-  if (!existsSync(join(cwd, 'dist', 'index.js'))) {
-    log(`✗ ${manifest.name}: dist/index.js missing after publish — aborting`);
+  // 校验发布产物确实存在。不同包的入口不同：
+  // 编译型包看 dist/index.js，纯 JS 包（create-musickit）看 main 指向的文件。
+  const entry = join(cwd, manifest.main ?? 'dist/index.js');
+  if (!existsSync(entry)) {
+    log(`✗ ${manifest.name}: 入口文件缺失（${manifest.main ?? 'dist/index.js'}）— 中止`);
     process.exit(1);
   }
 }

@@ -22,7 +22,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const packagesDir = join(root, 'packages');
 
 /** Publish order (dependency order). */
-const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli'];
+const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli', 'create-musickit'];
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -90,7 +90,7 @@ if (!dryRun) {
   execFileSync('pnpm', ['install', '--lockfile-only'], {
     cwd: root,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: process.platform === 'win32' && command !== process.execPath,
   });
   process.stdout.write(`\n✓ versioned to ${nextVersion}\n`);
 } else {

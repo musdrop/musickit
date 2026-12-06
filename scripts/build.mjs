@@ -27,6 +27,13 @@ const packagesDir = join(root, 'packages');
 /** Build order is dependency order. Keep it explicit and readable. */
 const ORDER = ['core', 'strudel', 'audio', 'analyzer', 'renderer', 'cli'];
 
+/**
+ * Packages that ship JavaScript source directly and need no compile step.
+ * They are still valid workspace members, so `build.mjs` must know about them
+ * rather than treating them as an ordering mistake.
+ */
+const NO_BUILD = new Set(['create-musickit']);
+
 function cleanPackage(name) {
   for (const artefact of ['dist', 'tsconfig.build.tsbuildinfo']) {
     rmSync(join(packagesDir, name, artefact), { recursive: true, force: true });
@@ -58,11 +65,11 @@ function main() {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-  const unknown = known.filter((name) => !ORDER.includes(name));
+  const unknown = known.filter((name) => !ORDER.includes(name) && !NO_BUILD.has(name));
   if (unknown.length > 0) {
     throw new Error(
       `Package(s) ${unknown.join(', ')} are not in the build ORDER list in scripts/build.mjs. ` +
-        'Add them in dependency order.',
+        'Add them in dependency order, or to NO_BUILD if they ship JS without compiling.',
     );
   }
 

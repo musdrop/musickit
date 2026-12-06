@@ -1,172 +1,205 @@
 # MusicKit
 
-**Make music with code.** A framework for composing, previewing and rendering
-music with coding agents.
+**用代码写音乐。** 一个让 Coding Agent 也能创作、试听和渲染音乐的框架。
 
-MusicKit lets you describe a complete piece — tracks, form, instruments,
-effects — as TypeScript, then verify it, preview it and render it to WAV/MIDI.
-It ships no AI service of its own: it is designed so Claude Code, Codex, Cursor
-or any coding agent can create and change music by reading and editing files.
+[![CI](https://github.com/musickit-dev/musickit/actions/workflows/ci.yml/badge.svg)](https://github.com/musickit-dev/musickit/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@musickit/cli.svg)](https://www.npmjs.com/package/@musickit/cli)
+[![许可证: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
 
-Think of it as Remotion, but for music.
+MusicKit 让你用 TypeScript 描述一首完整的音乐作品——轨道、曲式、音色、效果——
+然后校验、试听并渲染成 WAV / MIDI。
+
+它**不自带 AI**。设计目标恰恰相反：让 Claude Code、Codex、Cursor 这类通用
+Coding Agent 能通过读写项目文件来创作音乐。类似 Remotion 之于程序化视频。
+
+```
+音乐源码 (TypeScript)  →  Render Plan (事件)  →  音频 (WAV)  →  分析报告
+                              ↓                      ↓
+                         时间轴 / 钢琴卷帘        MIDI 导出
+```
 
 ---
 
-## Status: Phase 0–3 complete
-
-| Phase | Scope | State |
-| --- | --- | --- |
-| 0 | Core technical validation (Strudel, offline rendering) | **done** |
-| 1 | Composition SDK + Strudel adapter + Render Plan | **done** |
-| 2 | Music Studio (timeline, piano roll, transport) | not started |
-| 3 | Rendering, WAV, MIDI, stems, analysis | **done** |
-| 4 | Agent toolchain (AGENTS.md, Skill, docs) | **done** |
-
-The CLI, SDK, renderer and analyzer are working and tested. The web Studio is
-not built yet — see [docs/phase-0-validation.md](docs/phase-0-validation.md) and
-the roadmap note below.
-
-## Quick start
+## 快速开始
 
 ```bash
-pnpm install
-
-# from an example project
-cd examples/multitrack-song
-node ../../packages/cli/bin/musickit.js check
-node ../../packages/cli/bin/musickit.js inspect midnight-drive
-node ../../packages/cli/bin/musickit.js render midnight-drive --stems
+npx create-musickit my-music
+cd my-music
+npm run check      # 校验项目
+npm run render     # 渲染音频（含分轨）
+npm run verify     # 校验 + 渲染 + 分析
 ```
 
-## Writing a composition
+生成的 `out/` 目录里会有：
+
+```
+out/
+├── first-light.wav
+├── first-light.mid
+├── first-light.analysis.json
+└── stems/
+    ├── kick.wav
+    ├── bass.wav
+    └── ...
+```
+
+需要 Node.js **22 或更高**（依赖原生 TypeScript 支持，无需构建步骤）。
+
+---
+
+## 它解决什么问题
+
+传统音乐软件是给人点的。但让 AI 帮忙做音乐时，图形界面反而是障碍——agent
+看不见、点不到、也没法 diff。
+
+MusicKit 把音乐变成**普通代码库**：
+
+- 音乐是 `.ts` 文件，可以 git 管理、code review、回滚
+- 改动可以 diff，改坏了 `git checkout` 就回来
+- agent 用读文件、改文件、跑命令的方式工作，不需要特殊接口
+- 每次改完能自动验证（事件对不对、音频会不会静音/削波）
+
+---
+
+## 写一首歌
 
 ```ts
 import { defineComposition, defineSection, defineTrack } from '@musickit/core';
 import { note, s, strudelPattern } from '@musickit/strudel';
 
 export default defineComposition({
-  id: 'midnight-drive',
+  id: 'midnight-drive',        // 输出文件名由它决定
   title: 'Midnight Drive',
   bpm: 96,
   timeSignature: { numerator: 4, denominator: 4 },
-  bars: 16,
-  seed: 42,
+  bars: 16,                    // 必填，必须有明确时长
+  seed: 42,                    // 可选，让随机可复现
 
   sections: [
-    defineSection({ id: 'intro', name: 'Intro', startBar: 0, bars: 4 }),
-    defineSection({ id: 'verse', name: 'Verse', startBar: 4, bars: 4 }),
+    defineSection({ id: 'intro', name: '前奏', startBar: 0, bars: 4 }),
+    defineSection({ id: 'verse', name: '主歌', startBar: 4, bars: 8 }),
   ],
 
   tracks: [
     defineTrack({
       id: 'bass',
-      name: 'Bass',
+      name: '贝斯',
       type: 'instrument',
       color: '#0D9488',
-      gainDb: -4.7,
+      gainDb: -5,
       pattern: strudelPattern(note('c2 ~ g2 ~').s('triangle').lpf(520)),
     }),
   ],
 });
 ```
 
-Strudel owns notes, rhythm, harmony, parameters and sampling. MusicKit owns
-registration, track identity, finite length, form metadata, assets and
-rendering.
+音符、节奏、和声、参数、采样都由 [Strudel](https://strudel.cc) 负责；
+MusicKit 负责作品注册、轨道身份、时长、曲式元数据和渲染。
 
-## CLI
+---
 
-```
-musickit check                 validate the project
-musickit list                  list compositions
-musickit inspect <id>          per-track event counts, pitch ranges, sections
-musickit events <id>           query notes in a bar range
-musickit render <id>           render WAV (+ --stems)
-musickit export <id>           export MIDI
-musickit analyze <file.wav>    peak / RMS / clipping / silence
-musickit doctor                environment check
-```
-
-Every command supports `--json`: stdout carries only JSON, logs go to stderr,
-and failures exit non-zero with a stable `error.type`. That contract is what
-makes the CLI reliable for an agent to parse.
-
-## Architecture
+## 命令行
 
 ```
-packages/
-  core/       project types, Composition SDK, time units, validation
-  strudel/    Strudel adapter: pattern queries, event conversion, seeds
-  audio/      headless Web Audio bootstrap, samples, analysis primitives
-  renderer/   offline rendering, WAV encoding, stem export
-  analyzer/   symbolic + audio analysis
-  cli/        command line interface
-types/        type declarations for Strudel / superdough (they ship none)
-docs/         validation findings and behavioural notes
-skills/       Agent Skill
-examples/     runnable example projects
+musickit check              校验项目
+musickit list               列出作品
+musickit inspect <id>       查看结构与事件统计
+musickit events <id>        查询指定小节的音符
+musickit render <id>        渲染 WAV（--stems 带分轨）
+musickit export <id>        导出 MIDI
+musickit analyze <wav>      分析峰值 / RMS / 削波 / 静音
+musickit doctor             检查运行环境
 ```
 
-Data flow:
+**所有命令都支持 `--json`。** JSON 模式下 stdout 只有结构化结果，
+日志走 stderr，失败时返回非零退出码和稳定的 `error.type`。
+这是让 agent 可靠解析输出的前提。
 
-```
-Composition (TS)  ->  Render Plan (events)  ->  Audio (WAV)  ->  Analysis
-                          |                        |
-                     Studio timeline          MIDI export
-```
+---
 
-The **Render Plan** is the derived, immutable description of one revision. The
-Studio, renderer, analyzer and exporters all consume the same revision so audio
-and visuals cannot drift apart.
+## 包结构
 
-## Design notes worth knowing
+| 包 | 职责 |
+| --- | --- |
+| `@musickit/core` | 作品类型、Composition SDK、时间单位、校验 |
+| `@musickit/strudel` | Strudel 适配层、事件转换、Render Plan 编译 |
+| `@musickit/audio` | 无头 Web Audio 引导、采样加载、分析原语 |
+| `@musickit/renderer` | 离线渲染、WAV 编码、分轨导出 |
+| `@musickit/analyzer` | 符号分析与音频分析 |
+| `@musickit/cli` | 命令行界面 |
+| `create-musickit` | 项目脚手架 |
 
-These came out of Phase 0 measurement, not guesswork. They are the things most
-likely to surprise someone:
+---
 
-- **Rendering runs natively in Node.** No headless Chromium, no Playwright.
-  `node-web-audio-api` plus small `window`/`document` shims are enough to run
-  superdough through `OfflineAudioContext`.
-- **One AudioContext per process.** superdough caches effect nodes per context,
-  so each render (mix or stem) runs in its own worker. This is a hard
-  constraint, not an optimisation.
-- **Strudel's `withSeed(n, pat)` takes a function.** Passing a number silently
-  produces an empty pattern. Our wrapper accepts a number; the trap is pinned by
-  a test.
-- **`arrange` with a rest silences everything.** A single `s('~')` segment makes
-  the whole pattern return zero events. Use `.mask('<0 0 1 1>')` to gate.
-- **`gainDb` multiplies pattern `.gain()`.** A three-note chord peaks ~9.5 dB
-  hotter than one note at the same gain.
-- **WAV output is not byte-reproducible.** superdough generates reverb impulse
-  responses with `Math.random()`. The Render Plan *is* fully deterministic.
+## 设计上几个反直觉的点
 
-Read more: [mixing](docs/mixing.md), [reproducibility](docs/reproducibility.md),
-[Phase 0 validation](docs/phase-0-validation.md).
+这些都来自实际测量，不是猜的：
 
-## Development
+- **渲染直接在 Node 里跑，不需要无头浏览器。** `node-web-audio-api` 加上
+  很小的 `window`/`document` 兼容层，就能让 superdough 走 `OfflineAudioContext`。
+- **一个进程只能渲染一次。** superdough 按 AudioContext 缓存效果器节点，
+  所以每次渲染（混音或分轨）都在独立 worker 里跑。这是硬约束，不是优化选择。
+- **Strudel 的 `withSeed(n, pat)` 要传函数。** 传数字会静默产生空 pattern。
+- **`arrange` 里不能有休止符。** 一段 `s('~')` 会让整个 pattern 返回零事件，
+  要用 `.mask()`。
+- **`gainDb` 会和 pattern 的 `.gain()` 相乘。** 三音和弦比单音峰值高约 9.5 dB。
+- **渲染出的 WAV 不保证逐字节可复现**（superdough 的混响脉冲响应用了
+  `Math.random()`），但 Render Plan 是完全确定的。
+
+细节见 [混音说明](docs/mixing.md)、[可复现性](docs/reproducibility.md)、
+[Phase 0 验证报告](docs/phase-0-validation.md)。
+
+---
+
+## 开发
 
 ```bash
+git clone https://github.com/musickit-dev/musickit.git
+cd musickit
 pnpm install
-pnpm typecheck       # all packages
-pnpm test            # all packages (99 tests)
+pnpm verify      # typecheck → 测试 → 构建 → 渲染冒烟测试
 ```
 
-Node 22+ is required: the source runs directly via native TypeScript stripping,
-so there is no build step during development.
+- [贡献指南](CONTRIBUTING.md)
+- [本地开发与测试](docs/local-development.md) — 含「怎么测试脚手架产物」
+- [发布流程](docs/releasing.md)
 
-## Roadmap
+---
 
-- **Music Studio** (Phase 2) — browser timeline, piano roll, waveform, transport.
-  The Render Plan and analysis primitives it needs already exist.
-- **Sample registration UI** — `public/samples/` loading is implemented in
-  `@musickit/audio` but not yet wired to a project-level manifest.
-- **Seeded reverb IRs** — to make WAV renders byte-reproducible.
-- **Content-addressed cache** — `.musickit/cache/` keyed by revision.
+## 项目状态
 
-## License
+**Phase 0–4 已完成，Phase 2（Web Studio）未开始。**
 
-Strudel and superdough are **AGPL-3.0-or-later**. MusicKit integrates them
-directly and is therefore licensed **AGPL-3.0-or-later**. See
-[docs/licensing.md](docs/licensing.md) — this is a real obligation, not a
-formality, and it affects how this project can be distributed or offered as a
-networked service.
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| 0 | 核心技术验证（Strudel、离线渲染） | ✅ |
+| 1 | Composition SDK + Strudel 适配 + Render Plan | ✅ |
+| 2 | Music Studio（时间轴、钢琴卷帘、播放器） | ⬜ |
+| 3 | 渲染、WAV、MIDI、分轨、分析 | ✅ |
+| 4 | Agent 工具链（AGENTS.md、Skill、文档） | ✅ |
+
+CLI、SDK、渲染器、分析器和脚手架都能用，有 99 个测试。
+**Web Studio 还没做**，所以目前没有图形界面，只能通过命令行。
+
+---
+
+## 路线图
+
+- **Music Studio** — 浏览器里的时间轴、钢琴卷帘、波形、播放控制
+  （所需数据和渲染原语已经具备）
+- **采样资源管理** — `public/samples/` 的加载已实现，尚未接入项目清单
+- **种子化混响** — 让 WAV 渲染也逐字节可复现
+- **内容寻址缓存** — `.musickit/cache/`
+
+---
+
+## 许可证
+
+**AGPL-3.0-or-later。**
+
+MusicKit 直接集成 Strudel 和 superdough（同为 AGPL），因此采用相同许可证。
+这不是形式条款：**把它作为网络服务提供会触发 §13 的源码提供义务。**
+详见 [许可说明](docs/licensing.md)。
+
+你创作的**音乐作品**版权归你，许可证只约束框架代码。

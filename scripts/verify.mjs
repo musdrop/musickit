@@ -99,6 +99,14 @@ if (!fast) {
   } else {
     process.stdout.write('\n… smoke skipped (example or CLI not present)\n');
   }
+
+  // ------------------------------------------------------- 5. scaffold check
+  // Proves the thing a USER actually receives works: pack tarballs, create a
+  // project from them, and render audio in it. Everything above can pass while
+  // `npx create-musickit` hands someone a broken project.
+  if (existsSync(join(root, 'packages', 'create-musickit'))) {
+    runNode('scaffold-check', 'scaffold-check.mjs');
+  }
 }
 
 // --------------------------------------------------------------- summary
