@@ -26,39 +26,36 @@ npx musickit studio --no-open    # 不自动打开
 
 ---
 
-## 关键设计决策
+## 设计约束
 
 ### 音频在 Node 侧渲染，浏览器只播放
 
-Studio **不在浏览器里重新合成音频**。它向本地服务请求 WAV，服务端用与
-`musickit render` 完全相同的渲染器生成，然后浏览器播放这个文件。
+Studio 不在浏览器里合成音频。它向本地服务请求 WAV，服务端用与
+`musickit render` 相同的渲染器生成，浏览器只播放该文件。
 
-原因有两条：
+原因：
 
 1. **一个进程只能绑定一个 `AudioContext`**（见
-   [reproducibility.md](reproducibility.md)）。浏览器里切换作品需要反复重建
-   整套效果器状态，很容易出问题。
-2. **双引擎必然导致听感和导出不一致**。如果 Studio 用一套合成路径、导出用
-   另一套，用户听到的就不是最终产物。
+   [reproducibility.md](reproducibility.md)）。浏览器内切换作品需反复重建
+   效果器状态。
+2. 双引擎导致试听与导出不一致：用户听到的不是最终产物。
 
-代价是每次切换作品要等一次渲染（示例项目 42 秒的曲子约 3 秒）。同 revision
-的第二次请求命中缓存，约 10ms。
+代价是切换作品需等待渲染（42 秒的曲子约 3 秒）。同 revision 的二次请求
+命中缓存，约 10ms。
 
-### 时间轴画的是真实事件，不是虚构的 Clip
+### 时间轴画的是真实事件
 
-没有显式定义 Clip 的作品，不应人为推断出工程 Clip 边界。
-所以时间轴上的每个色块都是一个**实际的音乐事件**，长度等于它的真实时值。
+没有显式定义 Clip 的作品不推断 Clip 边界。时间轴上每个色块是一个
+实际音乐事件，长度等于其真实时值。
 
 ### 播放指针来自音频时钟
 
-`Transport` 从 `<audio>` 元素的 `currentTime` 读取位置，`requestAnimationFrame`
-只负责把值搬到界面。绝不用 `setInterval` 累加时间——长时间播放会漂移，
-造成视听不同步。
+`Transport` 从 `<audio>` 元素的 `currentTime` 读位置，`requestAnimationFrame`
+只负责搬运。不用 `setInterval` 累加——长时间播放会漂移。
 
 ### M / S 只影响试听
 
-静音和独奏按钮不修改源码。要永久调整音量，改代码里的 `gainDb`。
-（与常见 DAW 行为一致。）
+静音与独奏不修改源码。永久调整音量需改代码里的 `gainDb`。
 
 ---
 
@@ -70,46 +67,34 @@ Studio **不在浏览器里重新合成音频**。它向本地服务请求 WAV�
 改文件 → 防抖 300ms → 子进程重新加载并编译 → SSE 推送 → 前端拉新数据
 ```
 
-### 为什么编译要开子进程（重要）
+### 为什么编译要开子进程
 
-这是本项目最隐蔽的一个坑。
-
-直觉做法是给 `import()` 的 URL 加时间戳绕开 ESM 缓存：
+给 `import()` 的 URL 加时间戳无法绕开 ESM 缓存：
 
 ```ts
-await import(`${entryUrl}?t=${Date.now()}`);   // 看起来能行
+await import(`${entryUrl}?t=${Date.now()}`);   // 无效
 ```
 
-**它不行。** 因为入口 `src/index.ts` 里写的是：
+入口 `src/index.ts` 内部 `import song from './compositions/song.ts'`，
+子模块 URL 未变，仍命中缓存。结果是修改作品文件后界面显示旧数据，
+写坏了也不报错。
 
-```ts
-import song from './compositions/song.ts';
-```
-
-给入口 URL 加时间戳只让**入口**重新执行，`./compositions/song.ts` 的 URL 没变，
-仍命中 ESM 缓存。实测结果是：改了作品文件，界面显示的还是旧数据；写坏了也不
-报错，因为根本没用新代码。
-
-唯一可靠的做法是让加载发生在一个全新的模块图里，也就是子进程：
+可靠做法是让加载发生在全新的模块图里，即子进程：
 
 ```ts
 execFile(process.execPath, ['--input-type=module', '--eval', script], { cwd: rootDir })
 ```
 
-代价是每次重新编译约 100ms 的进程启动开销。热更新本来只在文件变化时触发，
-可以接受。
-
-对应实现见 `packages/cli/src/project.ts` 的 `loadCompiledInChild()`。
+代价是每次重新编译约 100ms 的进程启动开销。
+实现见 `packages/cli/src/project.ts` 的 `loadCompiledInChild()`。
 
 ### 错误恢复
 
 编译失败时：
 
-- 界面**继续显示上一次有效版本**，不闪白、不清空
-- 顶部出现诊断面板，显示错误原文
-- 修好代码后自动恢复，revision 递增
-
-实测流程（改了 `bars: 16` → `20` 再写坏再修复）：
+- 界面继续显示上一次有效版本
+- 顶部显示诊断面板，含错误原文
+- 修好后自动恢复，revision 递增
 
 ```
 ① 正常       rev=1  bars=16  387 事件  无错误
@@ -124,10 +109,9 @@ execFile(process.execPath, ['--input-type=module', '--eval', script], { cwd: roo
 
 | 不支持 | 说明 |
 | --- | --- |
-| 拖拽编辑 | 设计如此。所有修改通过编辑代码完成 |
-| 波形显示 | `server/project.ts` 的 `waveformFor()` 已实现，前端未接入 |
-| 多作品即时切换 | 切换需重新渲染，约 2–5 秒；同 revision 二次切换瞬时 |
-| DOM 交互测试 | 当前仅覆盖试听状态等纯逻辑 |
+| 拖拽编辑 | 所有修改通过编辑代码完成 |
+| 波形显示 | `waveformFor()` 已实现，前端未接入 |
+| 即时切换作品 | 需重新渲染，约 2–5 秒；同 revision 二次切换瞬时 |
 
 `.musickit/cache/` 随改动累积，属派生产物，可随时删除。
 

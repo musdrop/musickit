@@ -9,7 +9,9 @@
 - `revision` 哈希
 - MIDI 导出（逐字节一致）
 
-**种子化随机稳定。** `withSeed(42, ...)` 每次产出相同的事件列表。
+**种子化随机稳定。** `@musickit/strudel` 的 `withSeed(42, ...)` 每次产出相同的
+事件列表。裸 Strudel 的 `withSeed` 只接受函数，传数字会静默产生空 pattern
+（见 `packages/strudel/src/seed.ts`）。
 
 ## 不保证逐字节一致
 

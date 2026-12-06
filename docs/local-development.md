@@ -9,7 +9,7 @@ pnpm install
 pnpm verify
 ```
 
-`pnpm verify` 执行完整的健康检查，CI 运行同一脚本，耗时约 30 秒：
+`pnpm verify` 执行完整的健康检查，CI 运行同一脚本，耗时约 40 秒：
 
 ```
 typecheck → tests → docs → build → 渲染冒烟 → 脚手架端到端
@@ -81,15 +81,12 @@ npm run check
 npm run render
 ```
 
-该方式使用 `pnpm pack` 的产物，与 `npm publish` 上传的内容完全一致。
-
+该方式使用 `pnpm pack` 的产物，与 `npm publish` 上传的内容一致。
 前两种方式无法发现的发布问题，只有该方式能覆盖：
 
-| 问题 | 仅方式三可发现的原因 |
-| --- | --- |
-| `main` 指向不存在的 `src/` | `file:` 链接直接读取源码，不经过 `exports` |
-| tarball 中 `workspace:*` 未重写 | 链接模式不产生 tarball |
-| 脚手架漏装依赖 | 只有实际执行 `npm install` 才会解析依赖图 |
+- `files` 字段排除导致的缺文件
+- `exports` 指向不存在的路径
+- `workspace:*` 未重写
 
 ### 自动化验证
 
@@ -100,24 +97,7 @@ pnpm scaffold:check
 封装方式三的完整流程：打包 → 创建项目 → 执行 `check`/`render`/`export`
 → 断言音频非静音且无削波 → 清理临时目录。
 
-## 发布流程
-
-```bash
-pnpm verify
-node scripts/version.mjs 0.2.0
-pnpm scaffold:check
-pnpm release:dry-run
-pnpm release
-```
-
-完整说明见 [releasing.md](releasing.md)。
-
 ## 常见问题
-
-**修改框架源码后示例项目无变化**
-
-运行时解析走 `dist/`，需先 `pnpm build`。类型检查与测试走源码，
-不受影响。
 
 **`create-musickit` 找不到模板**
 
@@ -129,7 +109,3 @@ pnpm release
 
 worker 路径依赖 `@musickit/renderer` 的 `./worker` 导出。
 `--local` 模式下若未构建 renderer 会失败，需先 `pnpm build`。
-
-**能否用 `npm link`**
-
-可以，但不适合作为发布前验证手段，理由同方式二——绕过了包边界。
