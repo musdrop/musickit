@@ -1,0 +1,20 @@
+{
+  "name": "musickit-template-lofi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MusicKit Lo-fi 模板：慢速、暖色、带随机掉拍",
+  "scripts": {
+    "check": "musickit check",
+    "list": "musickit list",
+    "inspect": "musickit inspect rainy-window",
+    "render": "musickit render rainy-window --stems",
+    "midi": "musickit export rainy-window",
+    "verify": "musickit check && musickit render rainy-window --stems && musickit analyze out/rainy-window.wav"
+  },
+  "dependencies": {
+    "@musickit/core": "0.1.0",
+    "@musickit/strudel": "0.1.0",
+    "@musickit/cli": "0.1.0"
+  }
+}

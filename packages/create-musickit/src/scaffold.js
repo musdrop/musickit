@@ -46,6 +46,21 @@ export const TEMPLATES = {
     label: '基础',
     description: '单文件作品：鼓、贝斯、和弦。适合第一次接触。',
   },
+  lofi: {
+    name: 'lofi',
+    label: 'Lo-fi',
+    description: '慢速、混响、随机掉拍。适合背景音乐与氛围曲。',
+  },
+  electronic: {
+    name: 'electronic',
+    label: '电子',
+    description: '四踩底鼓、16 分音符、Euclid 节奏。适合舞曲与电子乐。',
+  },
+  'sound-design': {
+    name: 'sound-design',
+    label: '声音设计',
+    description: '程序化音效：冲击、扫频、金属、上升音。适合游戏与影视音效。',
+  },
 };
 
 /**

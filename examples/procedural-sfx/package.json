@@ -1,0 +1,21 @@
+{
+  "name": "example-procedural-sfx",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MusicKit 示例：程序化音效，涵盖 UI、技能、环境、转场",
+  "scripts": {
+    "check": "musickit check",
+    "list": "musickit list",
+    "inspect": "musickit inspect procedural-sfx",
+    "render": "musickit render procedural-sfx --stems",
+    "midi": "musickit export procedural-sfx",
+    "studio": "musickit studio",
+    "verify": "musickit check && musickit render procedural-sfx --stems && musickit analyze out/procedural-sfx.wav"
+  },
+  "dependencies": {
+    "@musickit/core": "workspace:*",
+    "@musickit/strudel": "workspace:*",
+    "@musickit/cli": "workspace:*"
+  }
+}

@@ -18,8 +18,32 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.7)
 
+  examples/cinematic-score:
+    dependencies:
+      '@musickit/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      '@musickit/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@musickit/strudel':
+        specifier: workspace:*
+        version: link:../../packages/strudel
+
   examples/multitrack-song:
     dependencies:
+      '@musickit/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@musickit/strudel':
+        specifier: workspace:*
+        version: link:../../packages/strudel
+
+  examples/procedural-sfx:
+    dependencies:
+      '@musickit/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@musickit/core':
         specifier: workspace:*
         version: link:../../packages/core
