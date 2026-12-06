@@ -23,8 +23,13 @@ typecheck → tests → docs → 冒烟渲染
 | `npm run typecheck` | 类型检查（全仓库一份 tsconfig） |
 | `npm test` | 单元测试（根 vitest 配置，源码直连） |
 | `npm run check:docs` | 文档链接、命令一致性、过期表述、语气 |
+| `node scripts/render-all.mjs` | 渲染**每个**作品并断言无静音、无削波 |
 | `npm run verify -- --fast` | 跳过渲染冒烟，只跑前三步 |
 | `npm run clean` | 删除 `out/` 与 `.musickit/cache/` |
+
+`render-all.mjs` 与 `verify` 的冒烟渲染不同：冒烟只证明渲染链路没断，
+`render-all` 逐个作品断言音频属性——某个作品的 pattern 静默或增益过低时，
+只有它能发现。CI 单独跑这一步。
 
 ## 没有构建步骤
 

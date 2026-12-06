@@ -40,7 +40,7 @@ export default defineComposition({
       name: '底鼓',
       type: 'instrument',
       color: '#DC2626',
-      gainDb: -3,
+      gainDb: -4.5,
       pattern: strudelPattern(
         arrange([
           4,

@@ -73,35 +73,11 @@ jobs:
 
       # 逐个作品渲染并断言音频属性。这是「作品真的能出声」的证据，
       # 单元测试无法覆盖：渲染链路上的任一处断掉，测试都可能仍然通过。
-      - name: Render every work
-        run: npm run check -- --json
-
-      - name: Render and assert audio
-        shell: bash
-        run: |
-          set -euo pipefail
-          ids=$(node packages/cli/bin/musickit.js list --json \
-            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
-                const data = JSON.parse(s.split('\n').filter(l => l.startsWith('{')).pop());
-                const all = data.data.works.flatMap(w => w.compositions.map(c => c.qualifiedId));
-                console.log(all.join(' '));
-              })")
-          echo "作品：$ids"
-
-          failed=0
-          for id in $ids; do
-            slug=${id//\//-}
-            out="out/${slug}.wav"
-            node packages/cli/bin/musickit.js render "$id" -o "$out" > /dev/null
-            node -e "
-              const fs = require('node:fs');
-              const report = JSON.parse(fs.readFileSync('$out'.replace(/\.wav$/, '.analysis.json'), 'utf8'));
-              console.log('$id', 'peak=' + report.peakDbfs, 'clip=' + report.clippingSamples, 's=' + report.durationSeconds);
-              if (report.peakDbfs <= -60) { console.error('  ✗ 静音'); process.exit(1); }
-              if (report.clippingSamples > 0) { console.error('  ✗ 削波'); process.exit(2); }
-            " || failed=1
-          done
-          exit $failed
+      #
+      # 用 Node 脚本而不是 bash 循环：作品标识含 "/"，在 shell 里做字符串
+      # 替换容易出错，跨平台行为也不一致。
+      - name: Render every work and assert audio
+        run: node scripts/render-all.mjs
 
       - name: Upload rendered audio
         if: always()
