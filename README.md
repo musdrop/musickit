@@ -27,7 +27,9 @@ npm install
 npm run dev        # 启动 Studio
 ```
 
-需要 Node.js 22+。没有构建步骤——Node 原生执行 TypeScript。
+需要 Node.js 22+。CLI 与各包直接运行 TypeScript 源码，不需要构建；Studio 前端
+必须打成浏览器可执行的 bundle，因此 `npm run dev` 首次启动会自动构建一次，
+之后走缓存（也可以用 `npm run build:studio` 提前构建）。
 
 Linux 还需要音频运行时库（`node-web-audio-api` 的原生依赖）：
 
@@ -117,15 +119,31 @@ export default defineProject({ compositions: [main] });
 **一个 Strudel cycle = 一个小节。** 代码与 CLI 里小节从 0 开始，Studio 显示
 从 1 开始。
 
-## 创作不受限
+## 创作不受限，但原生支持有边界
 
-`defineTrack` 是让作品能被加载和渲染的注册手段，不是创作上限。
+这两件事经常被混在一起，需要分开看。
+
+**可以用什么创作**——不受限制：
 
 - `@musickit/strudel` 整包重导出 `@strudel/core`，没有函数白名单
-- 可以用任意 TypeScript、第三方库、自定义合成器、DSP、AudioWorklet、外部工具
+- 任意 TypeScript、第三方库、自定义合成器、DSP、AudioWorklet、外部工具
 - 作品内部结构自定：一文件，或拆 `tracks/` `sections/` `patterns/` `instruments/` `assets/`
 
-框架规定**如何加载与渲染**，不规定音乐**必须怎么写**。
+**框架原生能直接做什么**——有明确边界：
+
+| 能力 | 状态 |
+| --- | --- |
+| Strudel Pattern → 事件 → WAV | 原生支持 |
+| 合成器音色与噪声 | 原生支持 |
+| 采样（`assets` 声明） | 原生支持 |
+| MIDI 导出 | 仅含音高事件 |
+| 分轨 WAV | 原生支持 |
+| Studio 试听 / 波形 / 事件可视化 | 基于上面的 Render Plan |
+| 自定义合成器、AudioWorklet | 能在作品里写，但**不会自动进入**内置离线渲染 |
+
+最后一条是关键：在作品里写一个 Web Audio 合成器不会自动让 `npm run render`
+渲染它——内置离线渲染链路走的是 Render Plan → superdough。这类声音目前需要
+预渲染成采样再声明，或扩展渲染层。这是当前实现的边界，不是创作上的禁止。
 
 ## Agent 支持
 

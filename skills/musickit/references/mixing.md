@@ -36,7 +36,7 @@
 
 ```bash
 npm run render -- my-song/main --stems
-npm run analyze -- out/my-song/stems/piano.wav --json
+npm run --silent analyze -- out/my-song/stems/piano.wav --json
 ```
 
 看三个字段：`peakDbfs` 对照上表、`clippingSamples` 大于 0 即削波、

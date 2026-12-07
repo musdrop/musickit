@@ -10,9 +10,9 @@
  * 而且双引擎会导致「试听和导出不一致」。
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { RenderPlan } from '@musickit/core';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';import type { RenderPlan } from '@musickit/core';
+import { filterPlanToTracks } from '@musickit/renderer';
 import type { WorksSnapshot } from '../project.ts';
 import { loadWorkSnapshotInChild } from '../project.ts';
 import { CliError, ErrorType } from '../output.ts';
@@ -57,10 +57,11 @@ function resolveStudioDist(): string | undefined {
  * 产物落在 `packages/studio/dist/client`（已 gitignore），只构建一次。
  */
 async function ensureStudioAssets(rootDir: string): Promise<string> {
-  const existing = resolveStudioDist();
-  if (existing) return existing;
-
   const studioDir = join(rootDir, 'packages', 'studio');
+  const existing = resolveStudioDist();
+
+  if (existing && !isStudioBundleStale(studioDir, existing)) return existing;
+
   const viteBin = join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
 
   if (!existsSync(studioDir) || !existsSync(viteBin)) {
@@ -69,7 +70,9 @@ async function ensureStudioAssets(rootDir: string): Promise<string> {
     });
   }
 
-  process.stdout.write('  首次启动：正在构建 Studio 前端…\n');
+  process.stdout.write(
+    existing ? '  Studio 前端源码已变化，正在重建…\n' : '  首次启动：正在构建 Studio 前端…\n',
+  );
 
   const { spawnSync } = await import('node:child_process');
   const result = spawnSync(process.execPath, [viteBin, 'build'], {
@@ -87,6 +90,59 @@ async function ensureStudioAssets(rootDir: string): Promise<string> {
   }
 
   return built;
+}
+
+/**
+ * 判断前端产物是否比源码旧。
+ *
+ * 只在产物缺失时构建是不够的：改了 `packages/studio/src` 之后产物仍存在，
+ * 于是 `npm run dev` 一直提供旧 bundle——界面行为和源码对不上，而且没有任何
+ * 提示。这和「改了作品文件界面不更新」是同一类问题，只是发生在框架自己的前端上。
+ */
+function isStudioBundleStale(studioDir: string, distDir: string): boolean {
+  const entry = join(distDir, 'index.html');
+  let bundleTime: number;
+  try {
+    bundleTime = statSync(entry).mtimeMs;
+  } catch {
+    return true;
+  }
+
+  // 只看源码与配置，不遍历 node_modules
+  const sources = [join(studioDir, 'src'), join(studioDir, 'index.html')];
+  sources.push(join(studioDir, 'vite.config.ts'));
+
+  for (const source of sources) {
+    if (!existsSync(source)) continue;
+
+    if (statSync(source).isDirectory()) {
+      for (const file of walkFiles(source, 2000)) {
+        if (statSync(file).mtimeMs > bundleTime) return true;
+      }
+    } else if (statSync(source).mtimeMs > bundleTime) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** 递归列出文件，带上限以免在异常目录结构上卡住。 */
+function walkFiles(dir: string, limit: number): string[] {
+  const out: string[] = [];
+  const stack = [dir];
+
+  while (stack.length > 0 && out.length < limit) {
+    const current = stack.pop()!;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === 'node_modules') continue;
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else out.push(full);
+    }
+  }
+
+  return out;
 }
 
 export async function startStudio(snapshot: WorksSnapshot, options: StudioOptions): Promise<void> {
@@ -117,11 +173,32 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
 
       // 同一份快照里替换掉旧的。
       //
-      // 关键点：加载失败的作品不能当作「已删除」。如果直接丢掉它的缓存，
-      // 界面上那首作品会整块消失——用户只是写坏了一行代码，却看到作品没了。
-      // 正确行为是保留它上一次编译成功的数据，同时把错误报出来。
+      // 两条判断必须分开，否则会混淆「编译失败」和「确实删除」：
+      //   - 目录整个消失          → 作品确实被删除，清掉
+      //   - 目录还在但这一首没有产出：
+      //       · 该目录加载失败     → 保留上一次有效数据（用户只是写坏了代码）
+      //       · 该目录加载成功     → 这一首已从注册中移除，清掉
+      //
+      // 按 workId 判断存活是不够的：同一目录里删掉其中一首曲子时目录还在，
+      // 那首曲子会永远留在列表里。
       const failedWorkIds = new Set((result.failures ?? []).map((f) => f.workId));
+      const presentWorkIds = new Set((result.works ?? []).map((w) => w.workId));
+      const freshIds = new Set(
+        (result.compositions ?? []).map((item) => item['qualifiedId'] as string),
+      );
+
       const next = new Map(cache);
+      for (const [qualifiedId] of next) {
+        if (freshIds.has(qualifiedId)) continue;
+
+        const workId = qualifiedId.slice(0, qualifiedId.indexOf('/'));
+        const directoryGone = !presentWorkIds.has(workId);
+        const loadFailed = failedWorkIds.has(workId);
+
+        // 目录消失，或目录正常但这一首没了 → 确实删除
+        if (directoryGone || !loadFailed) next.delete(qualifiedId);
+        // 否则：加载失败 → 保留旧快照
+      }
 
       for (const item of result.compositions ?? []) {
         const plan = item['plan'] as RenderPlan;
@@ -130,13 +207,6 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
           plan,
           durationSeconds: item['durationSeconds'] as number,
         });
-      }
-
-      // 只有「目录确实不存在了」才移除；加载失败的一律保留旧数据
-      const presentWorkIds = new Set((result.works ?? []).map((w) => w.workId));
-      for (const [qualifiedId] of next) {
-        const workId = qualifiedId.slice(0, qualifiedId.indexOf('/'));
-        if (!presentWorkIds.has(workId)) next.delete(qualifiedId);
       }
 
       cache = next;
@@ -171,20 +241,37 @@ export async function startStudio(snapshot: WorksSnapshot, options: StudioOption
       };
     },
 
-    renderWav: async (compositionId: string) => {
+    renderWav: async (compositionId: string, options) => {
       const entry = cache.get(compositionId);
       if (!entry) throw new Error(`作品不存在：${compositionId}`);
 
+      // M/S 试听通过「按选中的轨道子集重渲染同一份 Render Plan」实现，
+      // 而不是在浏览器里另做一套音频引擎：后者会让试听和导出不一致。
+      // 轨道子集是 Render Plan 的纯函数，所以声音与导出的那份完全同源。
+      const audibleTrackIds = options?.audibleTrackIds;
+      const isolated =
+        audibleTrackIds !== undefined &&
+        audibleTrackIds.length < entry.plan.tracks.length;
+
+      const plan = isolated
+        ? filterPlanToTracks(entry.plan, audibleTrackIds)
+        : entry.plan;
+
+      const revision = (entry.data['revision'] as string) + (isolated ? `-${audibleTrackIds.join('.')}` : '');
+
       const safeName = compositionId.replaceAll('/', '-');
       const dir = join(snapshot.rootDir, '.musickit', 'cache');
-      const wavPath = join(dir, `${safeName}-${entry.data['revision'] as string}.wav`);
+      const wavPath = join(dir, `${safeName}-${revision.replace(/[^a-zA-Z0-9._-]/g, '_')}.wav`);
 
       // 同 revision 直接命中缓存
       if (existsSync(wavPath)) return readFileSync(wavPath);
 
       // 每次渲染都必须在新进程里跑：superdough 每进程只能绑定一个
       // AudioContext。这里用独立子进程完成隔离。
-      const wav = await renderInChild(entry.plan, entry.data['durationSeconds'] as number + entry.plan.tailSeconds);
+      const wav = await renderInChild(
+        plan,
+        (entry.data['durationSeconds'] as number) + plan.tailSeconds,
+      );
       mkdirSync(dir, { recursive: true });
       writeFileSync(wavPath, wav);
       return wav;

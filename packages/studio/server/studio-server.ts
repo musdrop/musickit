@@ -25,8 +25,16 @@ export interface StudioServerOptions {
   readonly loadProject: () => Promise<unknown>;
   /** 编译项目；失败时应抛出，服务会保留旧结果。 */
   readonly compile: (loaded: unknown) => Promise<StudioPayload>;
-  /** 渲染指定作品为 WAV。 */
-  readonly renderWav: (compositionId: string) => Promise<Uint8Array>;
+  /**
+   * 渲染指定作品为 WAV。
+   *
+   * `audibleTrackIds` 是 M/S 试听的实现方式：把「哪些轨在响」交给渲染器，
+   * 用同一份 Render Plan 重渲染一个子集。为空或未提供时渲染整首混音。
+   */
+  readonly renderWav: (
+    compositionId: string,
+    options?: { audibleTrackIds?: readonly string[] },
+  ) => Promise<Uint8Array>;
   /**
    * 波形峰值点（可选）。
    *
@@ -122,7 +130,13 @@ export function createStudioServer(options: StudioServerOptions) {
 
       if (path.startsWith('/api/render/')) {
         const id = decodeURIComponent(path.slice('/api/render/'.length));
-        const wav = await renderWav(id);
+        // M/S 试听：`?tracks=a,b` 只渲染这些轨。未提供则渲染整首。
+        const tracksParam = url.searchParams.get('tracks');
+        const audibleTrackIds = tracksParam
+          ? tracksParam.split(',').map((t) => t.trim()).filter(Boolean)
+          : undefined;
+
+        const wav = await renderWav(id, audibleTrackIds ? { audibleTrackIds } : undefined);
         sendBytes(res, 200, wav, 'audio/wav');
         return;
       }

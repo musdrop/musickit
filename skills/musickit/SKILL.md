@@ -10,17 +10,22 @@ description: 在 MusicKit 仓库里创作、修改、验证并渲染音乐（Typ
 
 这个 Skill 讲**方法**；字段、命令、陷阱的权威说明在 `references/`，不在这里重复。
 
-## 创作是开放的
+## 创作是开放的，原生支持有边界
 
-**MusicKit 的 API 是便利工具，不是创作上限。** 可以自由使用：
+**MusicKit 的 API 是便利工具，不是创作上限。** 可以自由使用原生 Strudel 全部
+函数、任意 TypeScript / JavaScript、第三方库、自写合成器与 DSP、AudioWorklet、
+外部音频工具。没有指定的流派、和声体系、曲式或调律。
 
-- 原生 Strudel 全部函数（`@musickit/strudel` 整包重导出，没有白名单）
-- 任意 TypeScript / JavaScript、第三方库
-- 自写的乐器、合成器、DSP、生成式算法
-- AudioWorklet、WASM、外部音频工具与预生成素材
+但**写得出**不等于**框架能直接渲染**。内置离线渲染走的是 Pattern → 事件 →
+superdough/Sample，因此：
 
-没有指定的流派、和声体系、曲式、调律或合成方法。`defineTrack` 是让作品**能被
-加载、播放、检查和导出**的注册手段，不是让你只用它。
+| 想要的声音 | 能否 `npm run render` 直接导出 |
+| --- | --- |
+| Strudel 编曲、内置合成器音色 | 能 |
+| `assets` 声明的采样 | 能 |
+| 自己写的 Web Audio 合成器 / AudioWorklet | **不能**，需先预渲染成采样再声明 |
+
+这条边界要主动告诉用户，而不是写完才发现导不出声音。
 
 ## 作品在哪
 

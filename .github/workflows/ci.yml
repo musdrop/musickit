@@ -79,29 +79,11 @@ jobs:
       - name: Render every work and assert audio
         run: node scripts/render-all.mjs
 
-      # Studio 界面必须真的能打开。前端 bundle 需要 Vite 构建，而各包本身都是
-      # 源码直跑的——漏掉这一步时终端一切正常、浏览器却 404。
-      - name: Studio UI loads
-        run: |
-          npm run dev -- --port 3599 --no-open &
-          studio_pid=$!
-
-          for _ in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:3599/api/health > /dev/null; then break; fi
-            sleep 1
-          done
-
-          health=$(curl -sf http://127.0.0.1:3599/api/health || true)
-          page=$(curl -sf http://127.0.0.1:3599/ || true)
-
-          echo "health: $health"
-          echo "$page" | head -c 200
-
-          if [ -z "$health" ]; then echo "::error::Studio API 未就绪"; kill $studio_pid; exit 1; fi
-          if ! echo "$page" | grep -q 'id="root"'; then echo "::error::Studio 页面没有加载前端"; kill $studio_pid; exit 1; fi
-
-          kill $studio_pid || true
-          echo "✓ Studio 界面可访问"
+      # 真实浏览器回归：HTTP 健康检查证明不了「看到的和听到的是同一版」。
+      # 验证冷启动播放+波形、改音符后事件与音频同步、写坏代码保留旧版并报错。
+      # runner 自带 Chrome，脚本用 Node 内置 WebSocket 直接走 CDP，不引入 Playwright。
+      - name: Browser regression
+        run: node scripts/browser-check.mjs
 
       - name: Upload rendered audio
         if: always()

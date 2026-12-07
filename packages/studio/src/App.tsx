@@ -82,6 +82,20 @@ export function App() {
   }
 
   // ---------------------------------------------------------- 作品切换 → 拉音频
+  //
+  // M/S 也走这里：试听必须真的改变声音，而不是只把按钮点亮。做法是把当前
+  // 「哪些轨可听」作为参数交给渲染器，用同一份 Render Plan 重渲染一个子集。
+  // 不在浏览器里另做一套音频引擎——那会让试听和导出不一致。
+  const { muted, soloed } = useStudioStore();
+  const audibleKey = useMemo(() => {
+    if (!composition) return '';
+    const audible = composition.tracks
+      .filter((track) => isTrackAudible(track.id, muted, soloed))
+      .map((track) => track.id);
+    // 全部可听时用空串，命中整首混音的缓存
+    return audible.length === composition.tracks.length ? '' : audible.join(',');
+  }, [composition, muted, soloed]);
+
   useEffect(() => {
     if (!composition) return;
     let cancelled = false;
@@ -89,7 +103,10 @@ export function App() {
 
     void (async () => {
       try {
-        const response = await fetch(`/api/render/${encodeURIComponent(composition.id)}`);
+        const query = audibleKey ? `?tracks=${encodeURIComponent(audibleKey)}` : '';
+        const response = await fetch(
+          `/api/render/${encodeURIComponent(composition.id)}${query}`,
+        );
         if (!response.ok) throw new Error(`渲染失败（HTTP ${response.status}）`);
         const blob = await response.blob();
         if (cancelled) return;
@@ -111,7 +128,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [composition?.id, composition?.revision]);
+  }, [composition?.id, composition?.revision, audibleKey]);
 
   // 音频元素就绪后绑定 Transport
   useEffect(() => {
@@ -153,7 +170,11 @@ export function App() {
         />
 
         <main className="app-main">
-          {error && <DiagnosticsPanel error={error} diagnostics={diagnostics} />}
+          {/* 只要有错误或诊断就显示：作品级加载失败时 error 为空，
+              只在 diagnostics 里，按 error 判断会让它完全不显示。 */}
+          {(error || diagnostics.some((d) => d.severity === 'error')) && (
+            <DiagnosticsPanel error={error} diagnostics={diagnostics} />
+          )}
           {!composition ? (
             <div className="empty-state">
               <h2>还没有可显示的作品</h2>

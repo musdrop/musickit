@@ -73,10 +73,10 @@ note('c4').s('grand_piano')    // ✗ 不存在，静默无声
 ## 排查顺序
 
 ```bash
-npm run inspect -- <work>/<id>                  # 1. 哪条轨是 0
-npm run inspect -- <work>/<id> -- --symbolic    # 2. 哪些小节是空的
+npm run --silent inspect -- <work>/<id>                  # 1. 哪条轨是 0
+npm run --silent inspect -- <work>/<id> -- --symbolic    # 2. 哪些小节是空的
 npm run instruments                             # 3. 音色名对吗
 npm run events -- <work>/<id> --track <t> --from-bar 0 --to-bar 4   # 4. 音符对吗
 npm run render -- <work>/<id> --stems           # 5. 电平对吗
-npm run analyze -- out/<work>/<id>.wav --json
+npm run --silent analyze -- out/<work>/<id>.wav --json
 ```

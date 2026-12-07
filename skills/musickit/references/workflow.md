@@ -20,9 +20,9 @@ works/procedural-sfx/index.ts    →  procedural-sfx/main
 
 ```bash
 npm run check                                   # 1. 能解析、能校验吗
-npm run inspect -- <work>/<id>                  # 2. 每条轨的事件数对得上吗
+npm run --silent inspect -- <work>/<id>                  # 2. 每条轨的事件数对得上吗
 npm run render -- <work>/<id> --stems           # 3. 能出音频吗
-npm run analyze -- out/<work>/<id>.wav          # 4. 削波了吗？是静音吗？
+npm run --silent analyze -- out/<work>/<id>.wav          # 4. 削波了吗？是静音吗？
 ```
 
 失败模式与排查见 [pitfalls.md](pitfalls.md)。
@@ -58,9 +58,9 @@ export default defineProject({ compositions: [main] });
 - 改完对比事件数：
 
 ```bash
-npm run inspect -- <work>/<id> --json     # 改前记下各轨 eventCount
+npm run --silent inspect -- <work>/<id> --json     # 改前记下各轨 eventCount
 # ...修改...
-npm run inspect -- <work>/<id> --json     # 改后对比
+npm run --silent inspect -- <work>/<id> --json     # 改后对比
 ```
 
 事件数意外变化的轨道，多半是改错了地方。

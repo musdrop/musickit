@@ -8,6 +8,18 @@ stderr；失败返回非零退出码和稳定的 `error.type`。
 { "success": false, "error": { "type": "...", "message": "...", "hint": "..." } }
 ```
 
+## 通过 npm 调用时必须加 --silent
+
+`npm run` 自己会往 stdout 打两行命令回显，直接破坏 JSON：
+
+```bash
+npm run inspect -- midnight-drive/main --json          # ✗ stdout 前两行是 npm 横幅
+npm run --silent inspect -- midnight-drive/main --json # ✓ stdout 只有 JSON
+```
+
+所有 agent 侧调用都写成 `npm run --silent <cmd> -- <args>`。
+直接调 `node packages/cli/bin/musickit.js` 不受影响。
+
 ## 错误类型
 
 | 类型 | 含义 |
