@@ -257,14 +257,31 @@ async function main() {
 try {
   const executable = findBrowser();
   if (!executable) {
-    // 没有浏览器时不失败：这不是代码缺陷。CI 上有，本地可能没有。
-    log('… 找不到 Chrome/Chromium，跳过浏览器回归');
+    // CI 上缺失浏览器说明环境配置有问题，必须报错；本地可能没装，跳过即可。
+    // 用 `requireBrowser=1` 强制要求（CI 使用），否则只跳过。
+    const required = process.env['MUSICKIT_REQUIRE_BROWSER'] === '1';
+    if (required) {
+      fail('找不到 Chrome/Chromium（MUSICKIT_REQUIRE_BROWSER=1）');
+      process.exitCode = 1;
+    } else {
+      log('… 找不到 Chrome/Chromium，跳过浏览器回归');
+    }
   } else {
+    log(`  使用浏览器：${executable}`);
     await main();
     log('\n✓ 浏览器回归全部通过');
   }
 } catch (error) {
   fail(error.message);
+  // 失败时把 Studio 的输出一并打出来：CI 上出问题时，
+  // 「服务端到底发生了什么」是唯一能定位的东西。
+  if (studio) {
+    const output = studio.output().trim();
+    if (output) {
+      process.stderr.write('\n--- Studio 输出 ---\n');
+      process.stderr.write(`${output.split('\n').slice(-25).join('\n')}\n`);
+    }
+  }
   process.exitCode = 1;
 } finally {
   if (browser) await browser.close();

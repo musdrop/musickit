@@ -82,7 +82,11 @@ jobs:
       # 真实浏览器回归：HTTP 健康检查证明不了「看到的和听到的是同一版」。
       # 验证冷启动播放+波形、改音符后事件与音频同步、写坏代码保留旧版并报错。
       # runner 自带 Chrome，脚本用 Node 内置 WebSocket 直接走 CDP，不引入 Playwright。
+      # MUSICKIT_REQUIRE_BROWSER=1 让「找不到浏览器」变成失败而不是静默跳过——
+      # 否则这条回归可能在 CI 上从未真正执行过。
       - name: Browser regression
+        env:
+          MUSICKIT_REQUIRE_BROWSER: '1'
         run: node scripts/browser-check.mjs
 
       - name: Upload rendered audio

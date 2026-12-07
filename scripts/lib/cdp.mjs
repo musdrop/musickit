@@ -23,7 +23,16 @@ const CHROME_CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ];
 
+/**
+ * 找到可用的 Chrome/Chromium。
+ *
+ * 优先读 `MUSICKIT_CHROME`：CI 或特殊环境里浏览器装在非标准位置时，
+ * 显式指定比继续堆候选路径可靠。
+ */
 export function findBrowser() {
+  const explicit = process.env['MUSICKIT_CHROME'];
+  if (explicit && existsSync(explicit)) return explicit;
+
   return CHROME_CANDIDATES.find((path) => existsSync(path));
 }
 
@@ -89,17 +98,29 @@ export async function launchBrowser(port) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--no-sandbox',
       // 让 <audio> 在没有用户手势时也能加载并开始播放
       '--autoplay-policy=no-user-gesture-required',
       '--mute-audio',
       'about:blank',
     ],
-    { stdio: 'ignore' },
+    { stdio: ['ignore', 'pipe', 'pipe'] },
   );
 
-  // 等调试端口起来
+  // 收集输出：浏览器起不来时，错误信息是唯一的线索
+  let browserOutput = '';
+  child.stdout?.on('data', (chunk) => {
+    browserOutput += chunk.toString();
+  });
+  child.stderr?.on('data', (chunk) => {
+    browserOutput += chunk.toString();
+  });
+
+  // 等调试端口起来。CI 上的机器冷启动 Chrome 可能超过 15 秒。
   let targets;
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 240; attempt++) {
+    if (child.exitCode !== null) break;
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       targets = await response.json();
@@ -113,7 +134,10 @@ export async function launchBrowser(port) {
   if (!targets?.length) {
     child.kill();
     rmSync(userDataDir, { recursive: true, force: true });
-    throw new Error('Chrome 调试端口未就绪');
+    throw new Error(
+      `Chrome 调试端口 ${port} 未就绪（exitCode=${child.exitCode}）。输出：\n` +
+        (browserOutput.trim().split('\n').slice(-10).join('\n') || '(无输出)'),
+    );
   }
 
   const page = targets.find((t) => t.type === 'page') ?? targets[0];
